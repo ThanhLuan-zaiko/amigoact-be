@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from src.activities.schemas import ActivitySummary
+from src.media.focus import Focus
+from src.media.video_info import VideoInfo
 from src.organizations.schemas import StrictRequest
 from src.posts.rules import MEDIA_LIMIT, TAG_LIMIT, TAG_NAME_MAX
 from src.validation import StrictBool, Uuid7, has_letter, multi_line, single_line
@@ -95,6 +97,12 @@ class MediaItem(BaseModel):
     id: uuid.UUID
     url: str
     mime: str
+    # Pixel size and blurred preview of a picture; null for video and older uploads.
+    width: int | None = None
+    height: int | None = None
+    placeholder: str | None = None
+    focus: Focus | None = None
+    video: VideoInfo | None = None
 
 
 class OrgRef(BaseModel):

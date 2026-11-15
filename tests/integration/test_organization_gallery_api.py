@@ -6,9 +6,9 @@ import pytest
 
 from src.organizations.gallery import MAX_GALLERY_ITEMS
 from tests.conftest import ORG_FIELDS, ApiContext
+from tests.media_helpers import PNG
 
 Bearer = Callable[[str], dict[str, str]]
-PNG = b"\x89PNG\r\n\x1a\n"
 MP4 = b"\x00\x00\x00\x18ftypmp42"
 
 

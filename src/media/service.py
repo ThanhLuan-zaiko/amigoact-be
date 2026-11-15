@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from src.auth.errors import api_error
-from src.media import storage
+from src.media import focus, images, storage, variants
 from src.media.sniff import (
     MAX_UPLOAD_BYTES,
     MAX_VIDEO_BYTES,
@@ -70,9 +70,19 @@ def store_upload(
     existing = db.scalar(select(MediaAsset).where(MediaAsset.file_hash == digest))
     if existing is not None and existing.uploader_id == user_id:
         return existing
+    processed = None
+    if not is_video(kind.mime):
+        try:
+            processed = images.process(data)
+        except images.ImageRejected:
+            raise api_error(
+                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "unsupported_media_type"
+            ) from None
     asset_id = uuid.uuid7()
     key = storage.new_storage_key(asset_id, kind.extension)
     storage.write_file(root, key, data)
+    if processed is not None:
+        variants.write_variants(root, asset_id, processed.variants)
     asset = MediaAsset(
         asset_id=asset_id,
         owner_id=user_id,
@@ -89,14 +99,81 @@ def store_upload(
         visibility=PRIVATE,
         upload_status=ACTIVE,
     )
+    if processed is not None:
+        describe(asset, processed)
+    else:
+        # Queued for the video worker (video_jobs.py), which imports this module.
+        asset.metadata_json = {"video": {"status": "pending", "attempts": 0}}
     db.add(asset)
     try:
         db.commit()
     except SQLAlchemyError:
         db.rollback()
         storage.remove_file(root, key)
+        variants.remove_variants(root, asset_id)
         raise
     return asset
+
+
+def describe(asset: MediaAsset, processed: images.Processed) -> None:
+    asset.width = processed.width
+    asset.height = processed.height
+    x, y = processed.focus
+    asset.metadata_json = focus.with_focus(
+        {"placeholder": processed.placeholder}, x, y, focus.AUTO
+    )
+
+
+def set_focus(
+    db: Session, asset_id: uuid.UUID, user_id: uuid.UUID, x: float, y: float
+) -> MediaAsset:
+    """Only the uploader moves the focal point, and only of a picture.
+
+    Anyone else's file, or a missing one, is a 404 like every other media route.
+    """
+    asset = db.get(MediaAsset, asset_id, with_for_update=True)
+    if asset is None or asset.upload_status != ACTIVE or asset.uploader_id != user_id:
+        raise api_error(status.HTTP_404_NOT_FOUND, "media_not_found")
+    reject_video(asset)
+    asset.metadata_json = focus.with_focus(asset.metadata_json, x, y, focus.USER)
+    db.commit()
+    return asset
+
+
+def guess_missing_focus(db: Session, root: Path, asset: MediaAsset, width: int) -> None:
+    """Uploads made before focal points existed get a guess from their smallest copy."""
+    path = variants.variant_path(root, asset.asset_id, width)
+    try:
+        x, y = images.guess_focus(images.decode(path.read_bytes()))
+    except images.ImageRejected, OSError:
+        return
+    # Locked and read again, so a point the uploader set meanwhile is never overwritten.
+    db.refresh(asset, with_for_update=True)
+    if focus.focus_of(asset) is None:
+        asset.metadata_json = focus.with_focus(asset.metadata_json, x, y, focus.AUTO)
+    db.commit()
+
+
+def picture_widths(db: Session, root: Path, asset: MediaAsset) -> list[int]:
+    """Stored variant widths of a picture, built on first use for older uploads.
+
+    An older upload also gets its size and placeholder recorded then. A stored file
+    that cannot be decoded has no variants, and the caller decides what to serve.
+    """
+    widths = variants.available_widths(root, asset.asset_id)
+    if widths:
+        if focus.focus_of(asset) is None:
+            guess_missing_focus(db, root, asset, min(widths))
+        return widths
+    try:
+        processed = images.process(stored_file(root, asset).read_bytes())
+    except images.ImageRejected:
+        return []
+    variants.write_variants(root, asset.asset_id, processed.variants)
+    if asset.width is None:
+        describe(asset, processed)
+        db.commit()
+    return sorted(processed.variants)
 
 
 def load_visible(

@@ -93,7 +93,7 @@ def test_public_profile_serves_the_picture_to_anonymous_visitors(
 
     assert profile.status_code == 200
     assert picture.status_code == 200
-    assert picture.headers["content-type"] == "image/png"
+    assert picture.headers["content-type"] == "image/webp"
 
 
 def test_patch_updates_legal_details_and_keeps_the_logo(

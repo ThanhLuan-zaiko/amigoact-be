@@ -2,9 +2,11 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -17,10 +19,20 @@ from tests.conftest import ApiContext
 Headers = dict[str, str]
 GRACE_DAYS = 30
 
-# Only the first bytes matter for detection, so these are enough for every test.
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
-WEBP = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 50
+
+def picture(kind: str, width: int = 8, height: int = 6) -> bytes:
+    """A real, decodable picture. Bytes appended after it are ignored by decoders, so
+    tests add a suffix to get distinct files."""
+    buffer = BytesIO()
+    Image.new("RGB", (width, height), (15, 118, 110)).save(buffer, kind)
+    return buffer.getvalue()
+
+
+PNG = picture("PNG")
+JPEG = picture("JPEG")
+WEBP = picture("WEBP")
+# Passes the check on its first bytes, but no decoder can read it.
+BROKEN_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 
 
 def upload(

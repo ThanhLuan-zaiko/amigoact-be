@@ -2,8 +2,10 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import BigInteger, ForeignKey, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models import auth  # noqa: F401  registers users for the foreign keys
@@ -19,6 +21,11 @@ class MediaAsset(Base):
     owner_type: Mapped[str]
     file_hash: Mapped[str | None]
     mime: Mapped[str | None]
+    # Pixel size of the largest served variant of a picture. Null for video.
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    # Holds {"placeholder": "data:image/webp;base64,..."} for pictures.
+    metadata_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     role: Mapped[str | None]
     uploader_id: Mapped[uuid.UUID | None] = mapped_column(

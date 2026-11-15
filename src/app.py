@@ -26,6 +26,8 @@ from src.database import check_connection, create_database_engine
 from src.internal_key import InternalKeyMiddleware, get_internal_key_settings
 from src.media.attach_router import router as media_attach_router
 from src.media.router import router as media_router
+from src.media.video_router import router as media_video_router
+from src.media.video_worker import start_inline
 from src.notifications.router import router as notifications_router
 from src.organizations.gallery import router as organization_gallery_router
 from src.organizations.picture_router import router as organization_picture_router
@@ -67,9 +69,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     bus.configure(engine, anyio.lowlevel.current_token())
     listener = Listener(engine)
     listener.start()
+    video_worker = start_inline(engine)
     try:
         yield
     finally:
+        if video_worker is not None:
+            video_worker.stop()
         listener.stop()
         bus.configure(None, None)
         engine.dispose()
@@ -110,6 +115,7 @@ app.include_router(certificates_router)
 app.include_router(certificate_template_router)
 app.include_router(notifications_router)
 app.include_router(media_router)
+app.include_router(media_video_router)
 app.include_router(media_attach_router)
 app.include_router(posts_router)
 app.include_router(post_trash_router)

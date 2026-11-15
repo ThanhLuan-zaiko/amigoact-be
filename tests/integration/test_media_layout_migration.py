@@ -70,7 +70,7 @@ def test_apply_moves_the_file_and_removes_the_old_links(
     assert not (media_root / "users").exists()
     response = api.client.get(f"/media/{asset_id}/file", headers=headers)
     assert response.status_code == 200
-    assert response.content == PNG
+    assert response.headers["content-type"] == "image/webp"
 
 
 def test_a_name_already_taken_is_reported_and_the_row_is_kept(

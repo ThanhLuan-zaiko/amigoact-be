@@ -9,7 +9,8 @@ Bearer = Callable[[str], dict[str, str]]
 
 
 def files_in(media_root: Path) -> set[str]:
-    return {entry.name for entry in media_root.iterdir()}
+    """Originals in the root. Resized copies live apart under variants/."""
+    return {entry.name for entry in media_root.iterdir() if entry.is_file()}
 
 
 def test_upload_is_stored_flat_under_its_asset_id(
@@ -20,7 +21,9 @@ def test_upload_is_stored_flat_under_its_asset_id(
     body = uploaded(api, headers, PNG)
 
     assert files_in(media_root) == {f"{body['id']}.png"}
-    assert all(entry.is_file() for entry in media_root.iterdir())
+    folders = [entry.name for entry in media_root.iterdir() if entry.is_dir()]
+    assert folders == ["variants"]
+    assert (media_root / "variants" / body["id"] / "w8.webp").is_file()
 
 
 def test_using_a_file_in_several_places_keeps_one_copy(

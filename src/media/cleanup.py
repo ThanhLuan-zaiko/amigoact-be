@@ -16,7 +16,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from src.media.service import ACTIVE
+from src.media.transcode import remove_video
 from src.media.usage import referenced_asset_ids
+from src.media.variants import remove_variants
 from src.models.media import MediaAsset
 
 DELETED = "deleted"
@@ -167,6 +169,10 @@ def apply_plan(db: Session, plan: Plan, now: datetime) -> None:
     for path in plan.files:
         try:
             path.unlink(missing_ok=True)
+            asset_id = file_asset_id(path.name)
+            if asset_id is not None:
+                remove_variants(path.parent, asset_id)
+                remove_video(path.parent, asset_id)
         except OSError as error:
             plan.errors.append(f"{path}: {error}")
 

@@ -38,7 +38,8 @@ def test_uploader_reads_the_file_back_with_safety_headers(
     response = api.client.get(body["url"], headers=headers)
 
     assert response.status_code == 200
-    assert response.content == WEBP
+    # Served as a re-encoded variant, never as the uploaded bytes.
+    assert response.content.startswith(b"RIFF")
     assert response.headers["content-type"] == "image/webp"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["cache-control"].startswith("private")

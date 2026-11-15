@@ -17,6 +17,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.auth.schemas import Address, Phone, ShortText, TaxCode, field_errors
+from src.media.focus import Focus
 from src.organizations.gallery_items import MAX_GALLERY_ITEMS
 from src.organizations.role_schemas import MemberRoleBadge
 from src.validation import StrictBool, Uuid7, multi_line, single_line
@@ -175,6 +176,9 @@ class OrganizationSummary(BaseModel):
     # Relative paths served by GET /media/{id}/file, or null. Read from the row itself.
     logo_url: str | None
     cover_url: str | None
+    # Spots that crops of the logo and cover keep in view, or null.
+    logo_focus: Focus | None = None
+    cover_focus: Focus | None = None
 
 
 class OrganizationPage(BaseModel):

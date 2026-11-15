@@ -6,10 +6,11 @@ from typing import Any
 
 from sqlalchemy import ForeignKey, func
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.models import auth, media  # noqa: F401  registers the foreign key targets
+from src.models import auth  # noqa: F401  registers the foreign key targets
 from src.models.base import Base
+from src.models.media import MediaAsset
 
 
 class Organization(Base):
@@ -41,6 +42,14 @@ class Organization(Base):
     )
     cover_media_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media_assets.asset_id", ondelete="SET NULL")
+    )
+    # Read-only, loaded in one extra query per batch of organizations, so lists can
+    # report each picture's focal point without a query per row.
+    logo_asset: Mapped[MediaAsset | None] = relationship(
+        foreign_keys=[logo_media_id], lazy="selectin", viewonly=True
+    )
+    cover_asset: Mapped[MediaAsset | None] = relationship(
+        foreign_keys=[cover_media_id], lazy="selectin", viewonly=True
     )
     # Set by a soft delete. NULL means the organization is alive.
     deleted_at: Mapped[datetime | None]

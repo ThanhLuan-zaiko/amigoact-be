@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from src.auth.deps import CurrentPrincipal, Db
 from src.auth.errors import api_error
 from src.media import service as media_service
+from src.media.focus import Focus, focus_of
+from src.media.video_info import VideoInfo, video_info_of
 from src.models.media import MediaAsset
 from src.models.organizations import Organization, OrganizationMedia
 from src.organizations.access import require_permission
@@ -35,6 +37,9 @@ class GalleryItem(BaseModel):
     id: uuid.UUID
     url: str
     mime: str
+    # Spot that crops keep in view; null for video and pictures without one yet.
+    focus: Focus | None = None
+    video: VideoInfo | None = None
 
 
 def has_room(count: int) -> bool:
@@ -53,6 +58,8 @@ def list_items(db: Session, org_id: uuid.UUID) -> list[GalleryItem]:
             id=asset.asset_id,
             url=picture_url(asset.asset_id) or "",
             mime=asset.mime or "application/octet-stream",
+            focus=focus_of(asset),
+            video=video_info_of(asset),
         )
         for asset in rows
     ]

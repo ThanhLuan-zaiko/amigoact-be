@@ -31,7 +31,7 @@ from src.organizations.access import (
 from src.organizations.gallery_items import attach_assets
 from src.organizations.open_activities import open_activity_count
 from src.organizations.permissions import DEFAULT_ADMIN
-from src.organizations.pictures import attach_picture, picture_url
+from src.organizations.pictures import attach_picture, picture_fields
 from src.organizations.schemas import (
     MyOrganization,
     OrganizationCreateRequest,
@@ -102,8 +102,7 @@ def _summary_fields(org: Organization, member_count: int) -> dict[str, Any]:
         "join_policy": org.join_policy,
         "member_count": member_count,
         "created_at": org.created_at,
-        "logo_url": picture_url(org.logo_media_id),
-        "cover_url": picture_url(org.cover_media_id),
+        **picture_fields(org),
     }
 
 

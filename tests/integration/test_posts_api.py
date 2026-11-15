@@ -262,7 +262,16 @@ def test_media_on_a_public_post_becomes_public(
     item = created(api, owner, slug, kind="announcement", media_ids=[picture["id"]])
 
     assert item["media"] == [
-        {"id": picture["id"], "url": picture["url"], "mime": "image/png"}
+        {
+            "id": picture["id"],
+            "url": picture["url"],
+            "mime": "image/png",
+            "width": 8,
+            "height": 6,
+            "placeholder": picture["placeholder"],
+            "focus": picture["focus"],
+            "video": None,
+        }
     ]
     assert db_row(MediaAsset, uuid.UUID(picture["id"])).visibility == "public"
     assert api.client.get(picture["url"]).status_code == 200

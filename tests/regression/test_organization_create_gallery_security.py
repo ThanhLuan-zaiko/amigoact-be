@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import ORG_FIELDS, ApiContext
+from tests.media_helpers import PNG
 
 Bearer = Callable[[str], dict[str, str]]
-PNG = b"\x89PNG\r\n\x1a\n"
 
 
 @pytest.fixture

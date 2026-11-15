@@ -55,6 +55,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/chat/tickets"): TICKET,
     ("POST", "/realtime/tickets"): TICKET,
     ("POST", "/media"): "none: an upload is private until something uses it",
+    ("PUT", "/media/{asset_id}/focus"): "none: changes only how crops are drawn",
     ("PUT", "/notifications/preferences"): "none: affects only future notifications",
     ("POST", "/notifications/read-all"): NOTIFY_READ,
     ("POST", "/notifications/{notification_id}/read"): NOTIFY_READ,

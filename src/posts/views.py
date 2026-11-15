@@ -7,6 +7,9 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from src.media.focus import focus_of
+from src.media.schemas import placeholder_of
+from src.media.video_info import video_info_of
 from src.models.media import MediaAsset
 from src.models.organizations import Organization
 from src.models.posts import OrgPost, PostComment, PostMedia, PostTag
@@ -88,6 +91,11 @@ def to_responses(
                 id=asset.asset_id,
                 url=f"/media/{asset.asset_id}/file",
                 mime=asset.mime or "application/octet-stream",
+                width=asset.width,
+                height=asset.height,
+                placeholder=placeholder_of(asset),
+                focus=focus_of(asset),
+                video=video_info_of(asset),
             )
         )
     comments = dict(

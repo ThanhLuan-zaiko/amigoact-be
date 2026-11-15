@@ -58,6 +58,12 @@ class MediaSettings(DotenvSettings):
 
     # Relative paths are resolved from the directory the server starts in.
     media_dir: Path = Path("media")
+    # Video transcoding (docs/media.md). The worker runs inside the API process when
+    # video_worker is true, or alone with scripts/media_worker.py.
+    video_worker: bool = False
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    video_timeout_seconds: int = 900
 
 
 @lru_cache

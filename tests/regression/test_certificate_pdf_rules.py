@@ -5,7 +5,7 @@ from pathlib import Path
 from tests.activity_helpers import Bearer, make_org, user
 from tests.attendance_helpers import attended_activity
 from tests.conftest import ApiContext
-from tests.media_helpers import uploaded
+from tests.media_helpers import BROKEN_PNG, uploaded
 
 
 def test_revoked_certificate_has_no_pdf_until_reinstated(
@@ -39,8 +39,9 @@ def test_broken_background_prints_a_plain_page(
     owner, _ = user(api, bearer, "brokenbg")
     volunteer, _ = user(api, bearer, "brokenbgvol")
     slug = make_org(api, owner)
-    # Passes the upload check by its first bytes, but is not a real picture.
+    # Uploads refuse a broken picture, so the stored file is damaged on disk instead.
     background = uploaded(api, owner)
+    (media_root / f"{background['id']}.png").write_bytes(BROKEN_PNG)
     template = api.client.post(
         f"/organizations/{slug}/certificate-templates",
         headers=owner,

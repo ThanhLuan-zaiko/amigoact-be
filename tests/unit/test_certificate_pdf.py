@@ -17,7 +17,7 @@ from src.certificates.pdf import (
     render_pdf,
 )
 from src.certificates.template_schemas import Layout
-from tests.media_helpers import PNG
+from tests.media_helpers import BROKEN_PNG as PNG
 from tests.pdf_helpers import picture_bytes
 
 TEXTS = PrintedTexts(
