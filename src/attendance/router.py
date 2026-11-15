@@ -5,7 +5,15 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Query, status
 
 from src.activities import service as activity_service
-from src.attendance import appeals, checkin, hours, records, sessions
+from src.attendance import (
+    appeals,
+    checkin,
+    hours,
+    org_stats,
+    records,
+    sessions,
+    stats,
+)
 from src.attendance.schemas import (
     ActivityHoursEntry,
     AdjustmentRequest,
@@ -22,6 +30,8 @@ from src.attendance.schemas import (
     SessionCreateRequest,
     SessionResponse,
 )
+from src.attendance.stats_rules import MONTH, Bucket
+from src.attendance.stats_schemas import MyHourStats, OrgHourStats
 from src.auth.deps import Client, CurrentPrincipal, Db
 from src.auth.errors import api_error
 from src.models.activities import Registration
@@ -33,7 +43,7 @@ from src.organizations.permissions import (
     ATTENDANCE_HOURS,
 )
 from src.organizations.service import load_organization
-from src.validation import Uuid7
+from src.validation import IsoDate, Uuid7
 
 router = APIRouter(tags=["attendance"], dependencies=[Depends(deliver_emails)])
 
@@ -219,6 +229,21 @@ def my_hours(principal: CurrentPrincipal, db: Db) -> MyHours:
     return hours.my_hours(db, principal.user.id)
 
 
+@router.get("/hours/mine/stats")
+def my_hour_stats(
+    principal: CurrentPrincipal,
+    db: Db,
+    start: Annotated[IsoDate | None, Query(alias="from")] = None,
+    end: Annotated[IsoDate | None, Query(alias="to")] = None,
+    bucket: Annotated[Bucket, Query()] = MONTH,
+    org: Annotated[Uuid7 | None, Query()] = None,
+) -> MyHourStats:
+    """Totals, a series by week or month, and breakdowns for the dashboard."""
+    return stats.my_hour_stats(
+        db, principal.user.id, start=start, end=end, bucket=bucket, org_id=org
+    )
+
+
 @router.get("/activities/{activity_id}/hours")
 def activity_hours(
     activity_id: Uuid7, principal: CurrentPrincipal, db: Db
@@ -264,3 +289,18 @@ def set_hour_rule(
     org = load_organization(db, slug)
     require_permission(db, org, principal.user.id, ATTENDANCE_HOURS)
     return hours.set_hour_rule(db, org.id, payload)
+
+
+@router.get("/organizations/{slug}/hours/stats")
+def org_hour_stats(
+    slug: Slug,
+    principal: CurrentPrincipal,
+    db: Db,
+    start: Annotated[IsoDate | None, Query(alias="from")] = None,
+    end: Annotated[IsoDate | None, Query(alias="to")] = None,
+    bucket: Annotated[Bucket, Query()] = MONTH,
+) -> OrgHourStats:
+    """The organization's hours, by period, activity, and volunteer."""
+    org = load_organization(db, slug)
+    require_permission(db, org, principal.user.id, ATTENDANCE_HOURS)
+    return org_stats.org_hour_stats(db, org.id, start=start, end=end, bucket=bucket)

@@ -937,6 +937,9 @@ CREATE INDEX IF NOT EXISTS hour_ledger_activity_idx ON volunteer_hour_ledger (ac
     WHERE activity_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS hour_ledger_pending_idx  ON volunteer_hour_ledger (org_id, recorded_at ASC)
     WHERE status = 'pending';
+-- Organization hour statistics read approved rows of one organization.
+CREATE INDEX IF NOT EXISTS hour_ledger_org_idx      ON volunteer_hour_ledger (org_id, recorded_at DESC)
+    WHERE status = 'approved';
 
 CREATE TABLE IF NOT EXISTS hours_by_student (
     student_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

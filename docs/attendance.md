@@ -41,6 +41,26 @@ Mỗi tổ chức có một quy tắc gồm hệ số và giới hạn giờ m�
 
 `volunteer_hour_ledger` chỉ thêm dòng, không sửa. Điều chỉnh là một dòng `adjustment` có lý do, kèm một dòng trong `hour_adjustments`. Tổng giờ của một người ở một hoạt động không được âm. Bảng `hours_by_student` và các view bảng xếp hạng chưa dùng, vì tổng được tính trực tiếp từ sổ cái.
 
+### Thống kê giờ
+
+`GET /hours/mine/stats` phục vụ dashboard ở `/hours`. Code nằm trong `stats.py` (truy vấn) và `stats_rules.py` (hàm thuần, có unit test). Mọi con số đều cộng thẳng từ sổ cái, chỉ lấy dòng `approved`.
+
+- Một dòng thuộc về ngày bắt đầu của hoạt động theo giờ Việt Nam, giống cách tính kỳ. Dòng không có hoạt động dùng ngày ghi. Vì vậy một điều chỉnh làm sau vẫn nằm cùng tháng với hoạt động.
+- `bucket` là `week` (bắt đầu thứ Hai) hoặc `month`, mặc định `month`. `series` có đủ mọi kỳ từ `start` đến `end`, kỳ trống có giá trị 0.
+- Thiếu `to` thì lấy hôm nay. Thiếu `from` thì lấy ngày của dòng đầu tiên, nhưng cắt còn 156 tuần hoặc 36 tháng gần nhất. Gửi `from` cụ thể mà quá giới hạn thì bị từ chối (`range_too_long`).
+- `totals.awarded` là giờ điểm danh và nhập tay, `totals.adjusted` là tổng các điều chỉnh (có thể âm), `totals.total` là tổng hai phần.
+- `by_organization` giữ 8 tổ chức nhiều giờ nhất, phần còn lại cộng vào `other_organizations`.
+- `attendance` đếm đăng ký của các hoạt động đã `completed` trong khoảng: `attended` là có mặt, `absent` là vẫn `approved` (không đến). `rate` là `null` khi chưa có đăng ký nào kết thúc.
+- `org` chỉ lọc giờ của chính người gọi, nên không cần quyền trong tổ chức.
+
+`GET /organizations/{slug}/hours/stats` là bản cho ban quản trị, cần quyền `attendance.hours` (`require_permission`). Code nằm trong `org_stats.py`; các phần truy vấn dùng chung nằm trong `stats_queries.py`. Cách tính ngày, kỳ và khoảng thời gian giống hệt bản cá nhân. Khác biệt:
+
+- `totals` có `adjustments` (số lần điều chỉnh) và `volunteers` (số người có giờ) thay cho số tổ chức.
+- `by_activity` giữ 8 hoạt động nhiều giờ nhất, phần còn lại cộng vào `other_activities`.
+- `top_volunteers` là 10 người nhiều giờ nhất trong khoảng, bỏ người có tổng bằng 0. Người có `attendance.hours` vốn đã xem được giờ từng người ở `/activities/{id}/hours`.
+- `attendance` đếm mọi đăng ký của các hoạt động đã kết thúc của tổ chức.
+- Index `hour_ledger_org_idx` trên `(org_id, recorded_at) WHERE status = 'approved'` phục vụ truy vấn này. Database đang chạy chỉ có index khi được tạo tay hoặc sau lần reset tiếp theo.
+
 ## Khiếu nại
 
 Sau khi hoạt động bắt đầu, người có đăng ký được duyệt mà chưa có điểm danh hợp lệ có thể gửi khiếu nại kèm lý do. Mỗi người có tối đa một khiếu nại đang chờ cho mỗi hoạt động.
@@ -64,6 +84,8 @@ Sau khi hoạt động bắt đầu, người có đăng ký được duyệt m�
 | GET | `/activities/{id}/appeals?status=` | Ban quản trị |
 | POST | `/appeals/{id}/approve`, `/reject` | Ban quản trị |
 | GET | `/hours/mine` | Đã đăng nhập |
+| GET | `/hours/mine/stats?from=&to=&bucket=&org=` | Đã đăng nhập |
+| GET | `/organizations/{slug}/hours/stats?from=&to=&bucket=` | `attendance.hours` |
 | GET | `/activities/{id}/hours` | Ban quản trị |
 | POST | `/activities/{id}/hour-adjustments` | Ban quản trị |
 | GET, PUT | `/organizations/{slug}/hour-rule` | Ban quản trị |
@@ -84,6 +106,11 @@ Sau khi hoạt động kết thúc, không sửa được điểm danh nữa. Vi
 | `multiplier` | Từ 0.1 đến 10, tối đa 3 số lẻ | `greater_than_equal`, `less_than_equal` |
 | `cap_hours` | Lớn hơn 0, tối đa 9999, tối đa 2 số lẻ | `greater_than`, `less_than_equal` |
 | `user_id`, `registration_id`, `{id}` | Phải là UUIDv7 | `uuid_invalid` |
+| `from`, `to` (query) | Ngày dạng `YYYY-MM-DD`, không nhận timestamp hay datetime | `date_invalid` |
+| `from` và `to` | `from` không sau `to` | `range_invalid` |
+| `from` và `to` | Tối đa 156 tuần hoặc 36 tháng | `range_too_long` |
+| `bucket` | `week` hoặc `month` | `literal_error` |
+| `org` (query) | UUIDv7 | `uuid_invalid` |
 
 ## Mã lỗi nghiệp vụ
 

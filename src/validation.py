@@ -6,6 +6,7 @@ Errors use PydanticCustomError, so their `type` is a stable code for clients.
 import math
 import re
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
@@ -21,6 +22,7 @@ _WHITESPACE = re.compile(r"\s+")
 # A plain decimal: digits, an optional dot with digits, and an optional leading minus.
 # No spaces, no exponent, no "NaN" or "Infinity".
 _PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def _text_invalid() -> PydanticCustomError:
@@ -96,15 +98,31 @@ def require_uuid7(value: uuid.UUID) -> uuid.UUID:
 Uuid7 = Annotated[uuid.UUID, AfterValidator(require_uuid7)]
 
 
-def validation_failure(errors: dict[str, str]) -> HTTPException:
+def iso_date_input(value: object) -> object:
+    """Accept only a calendar date written as YYYY-MM-DD.
+
+    Pydantic alone would also read a Unix timestamp or a full datetime as a date.
+    """
+    if isinstance(value, str) and _ISO_DATE.fullmatch(value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise PydanticCustomError("date_invalid", "Date must be YYYY-MM-DD")
+
+
+IsoDate = Annotated[date, BeforeValidator(iso_date_input)]
+
+
+def validation_failure(errors: dict[str, str], location: str = "body") -> HTTPException:
     """Report rules that need the database in the same shape as schema errors.
 
-    Maps each field name to its stable error code.
+    Maps each field name to its stable error code. `location` is "body" or "query".
     """
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail=[
-            {"type": code, "loc": ["body", field], "msg": code}
+            {"type": code, "loc": [location, field], "msg": code}
             for field, code in errors.items()
         ],
     )
