@@ -1292,6 +1292,20 @@ CREATE INDEX IF NOT EXISTS org_post_comments_post_idx ON org_post_comments (post
 -- Comment edits and soft deletes. Safe to run again on older databases.
 ALTER TABLE org_post_comments ADD COLUMN IF NOT EXISTS edited_at timestamptz;
 ALTER TABLE org_post_comments ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+-- Replies, one level deep: a reply points at a top-level comment, and a reply to a
+-- reply joins the same thread. Safe to run again on older databases.
+ALTER TABLE org_post_comments ADD COLUMN IF NOT EXISTS parent_id uuid
+    REFERENCES org_post_comments(comment_id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS org_post_comments_parent_idx
+    ON org_post_comments (parent_id, comment_id) WHERE parent_id IS NOT NULL;
+-- Likes on comments: one row per person and comment, counted with COUNT(*).
+CREATE TABLE IF NOT EXISTS org_post_comment_likes (
+    comment_id  uuid NOT NULL REFERENCES org_post_comments(comment_id) ON DELETE CASCADE,
+    user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (comment_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS org_post_comment_likes_user_idx ON org_post_comment_likes (user_id);
 
 -- ---- Chat ----
 -- room_id có thể là: org id (phòng chung), activity id, channel id hoặc dm room id

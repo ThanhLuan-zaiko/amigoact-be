@@ -71,7 +71,7 @@ Mỗi lần đổi trạng thái đều thêm một dòng `registration_status_h
 
 | Method | Đường dẫn | Quyền |
 | ---- | ---- | ---- |
-| GET | `/activities?q=&city=&tag=&limit=&offset=` | Công khai: hoạt động sắp diễn ra, sớm nhất trước |
+| GET | `/activities?q=&city=&tag=&limit=&offset=` | Công khai: hoạt động sắp diễn ra, sớm nhất trước. `q` khớp tên hoặc thành phố (không phân biệt hoa thường, `%` và `_` được hiểu là ký tự thường), vì web và app chỉ có một ô tìm. `city` vẫn lọc riêng theo thành phố cho link cũ. Mỗi hoạt động có `picture` (`{url, focus}` hoặc `null`): ảnh đầu của bài công khai mới nhất gắn với hoạt động, không có thì ảnh bìa của tổ chức. Danh sách hoạt động của tổ chức cũng có trường này |
 | GET | `/organizations/{slug}/activities?status=&tag=` | Công khai, không gồm bản nháp. `status=draft` chỉ ban quản trị |
 | GET | `/organizations/{slug}/activity-tags?q=` | Ban quản trị |
 | GET | `/organizations/{slug}/activity-trash?before=&limit=` | Chủ sở hữu, quản trị viên |

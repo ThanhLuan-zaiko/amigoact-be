@@ -15,6 +15,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.auth.schemas import Address, field_errors
+from src.media.focus import CardPicture
 from src.organizations.schemas import City, StrictRequest
 from src.posts.rules import TAG_LIMIT, TAG_NAME_MAX
 from src.validation import (
@@ -172,6 +173,9 @@ class ActivitySummary(BaseModel):
     organization_name: str
     organization_slug: str
     tags: list[str] = []
+    # Set on lists: the first picture of the newest public post about the activity,
+    # else the organization's cover. None when there is neither.
+    picture: CardPicture | None = None
 
 
 class ActivityPage(BaseModel):

@@ -23,6 +23,13 @@ class Focus(BaseModel):
     y: float
 
 
+class CardPicture(BaseModel):
+    """A picture on a list card: a path served by GET /media/{id}/file and its focus."""
+
+    url: str
+    focus: Focus | None = None
+
+
 class FocusRequest(BaseModel):
     # Not StrictRequest: organizations.schemas imports Focus, so that would be a cycle.
     model_config = ConfigDict(extra="forbid")

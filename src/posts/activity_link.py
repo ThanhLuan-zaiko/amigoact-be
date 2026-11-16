@@ -9,6 +9,7 @@ from src.activities.queries import summary_query, to_summary
 from src.activities.rules import COMPLETED, PUBLISHED
 from src.activities.schemas import ActivitySummary
 from src.models.activities import Activity
+from src.posts.pictures import activity_pictures
 from src.validation import validation_failure
 
 # A draft is only for managers and a cancelled activity has nothing to join, so a
@@ -36,8 +37,17 @@ def check_linkable(db: Session, org_id: uuid.UUID, activity_id: uuid.UUID) -> uu
 def activity_summaries(
     db: Session, activity_ids: set[uuid.UUID]
 ) -> dict[uuid.UUID, ActivitySummary]:
-    """Summaries of live activities. A deleted activity is left out, so the post shows none."""
+    """Summaries of live activities. A deleted activity is left out, so the post shows none.
+
+    Each carries its card picture, so the post page can show the activity panel.
+    """
     if not activity_ids:
         return {}
     rows = db.execute(summary_query().where(Activity.id.in_(activity_ids))).all()
-    return {summary.id: summary for summary in map(to_summary, rows)}
+    summaries = {summary.id: summary for summary in map(to_summary, rows)}
+    pictures = activity_pictures(
+        db, {key: item.organization_slug for key, item in summaries.items()}
+    )
+    for key, summary in summaries.items():
+        summary.picture = pictures.get(key)
+    return summaries

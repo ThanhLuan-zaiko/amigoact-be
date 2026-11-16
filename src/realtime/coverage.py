@@ -144,4 +144,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("PATCH", "/comments/{comment_id}"): PHASE_3,
     ("DELETE", "/comments/{comment_id}"): PHASE_3,
     ("POST", "/comments/{comment_id}/restore"): PHASE_3,
+    ("PUT", "/comments/{comment_id}/like"): PHASE_3,
+    ("DELETE", "/comments/{comment_id}/like"): PHASE_3,
 }

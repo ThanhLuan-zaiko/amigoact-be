@@ -21,6 +21,8 @@ MEDIA_LIMIT = 10
 POST_CREATE_LIMIT = 30
 POST_WINDOW = 60 * 60
 COMMENT_LIMIT = 120
+# Likes and unlikes on comments per person and hour.
+LIKE_LIMIT = 600
 TRENDING_DAYS = 30
 TRENDING_LIMIT = 10
 # A deleted post stays in the trash this long, then it is removed for good.

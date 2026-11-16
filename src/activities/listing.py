@@ -4,7 +4,7 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import status
-from sqlalchemy import Select, func
+from sqlalchemy import ColumnElement, Select, func, or_
 from sqlalchemy.orm import Session
 
 from src.activities.queries import summary_query, to_summary
@@ -16,18 +16,35 @@ from src.models.activities import Activity
 from src.models.organizations import Organization
 from src.organizations.access import get_access
 from src.pagination import count_rows
+from src.posts.pictures import activity_pictures
 
 # What the tabs of an organization's activity list show. No filter means every
 # activity people can see. Drafts have their own list, only for managers.
 OrgFilter = Literal["upcoming", "completed", "cancelled", "draft"]
 
 
+def search_condition(search: str) -> ColumnElement[bool]:
+    """The public search box: the words match the title or the city.
+
+    The web and the app have one search box, so typing a city finds the
+    activities held there.
+    """
+    return or_(
+        Activity.title.icontains(search, autoescape=True),
+        Activity.city.icontains(search, autoescape=True),
+    )
+
+
 def _page(db: Session, query: Select[Any], limit: int, offset: int) -> ActivityPage:
     rows = db.execute(query.limit(limit + 1).offset(offset)).all()
     items = [to_summary(row) for row in rows[:limit]]
     tags = tags_by_activity(db, [item.id for item in items])
+    pictures = activity_pictures(
+        db, {item.id: item.organization_slug for item in items}
+    )
     for item in items:
         item.tags = tags[item.id]
+        item.picture = pictures.get(item.id)
     return ActivityPage(
         items=items,
         next_offset=offset + limit if len(rows) > limit else None,
@@ -50,7 +67,7 @@ def list_public_activities(
     )
 
     if search:
-        query = query.where(Activity.title.icontains(search, autoescape=True))
+        query = query.where(search_condition(search))
 
     if city:
         query = query.where(Activity.city.icontains(city, autoescape=True))

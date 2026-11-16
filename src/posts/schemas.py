@@ -68,6 +68,8 @@ class PostUpdate(StrictRequest):
 
 class CommentCreate(StrictRequest):
     body: CommentBody
+    # Set to answer a comment. A reply to a reply joins the same thread.
+    parent_id: Uuid7 | None = None
 
 
 class CommentUpdate(StrictRequest):
@@ -158,6 +160,15 @@ class CommentResponse(BaseModel):
     can_restore: bool = False
     created_at: datetime
     edited_at: datetime | None = None
+    # Relative path served by GET /media/{id}/file, or null.
+    author_avatar_url: str | None = None
+    # The top-level comment a reply belongs to; null for a top-level comment.
+    parent_id: uuid.UUID | None = None
+    # Live replies, for a top-level comment. Read them from /comments/{id}/replies.
+    reply_count: int = 0
+    like_count: int = 0
+    # Whether the viewer likes it. Always false for visitors.
+    liked: bool = False
 
 
 class CommentPage(BaseModel):

@@ -47,7 +47,7 @@ Chủ sở hữu không rời được tổ chức và không bị gỡ khỏi t
 | Method | Đường dẫn | Quyền |
 | ---- | ---- | ---- |
 | POST | `/organizations` | Đã đăng nhập |
-| GET | `/organizations?q=&limit=&offset=&exclude_owned=` | Công khai. Chỉ liệt kê tổ chức có `listed_publicly = true`. `exclude_owned=true` bỏ tổ chức người đang đăng nhập sở hữu ngay trong truy vấn, nên mỗi trang vẫn đủ số dòng. Khách không đăng nhập thì tham số này không có tác dụng |
+| GET | `/organizations?q=&limit=&offset=&exclude_owned=` | Công khai. Chỉ liệt kê tổ chức có `listed_publicly = true`. `exclude_owned=true` bỏ tổ chức người đang đăng nhập sở hữu ngay trong truy vấn, nên mỗi trang vẫn đủ số dòng. Khách không đăng nhập thì tham số này không có tác dụng. Mỗi tổ chức có `post_pictures`: tối đa 4 ảnh (`{url, focus}`) từ các bài công khai mới nhất, xem `docs/posts.md` |
 | GET | `/organizations/mine` | Đã đăng nhập |
 | GET | `/organizations/{slug}` | Công khai |
 | PATCH | `/organizations/{slug}` | `organization.update` |

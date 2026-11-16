@@ -77,6 +77,18 @@ def test_publish_lists_it_publicly(api: ApiContext, bearer: Bearer) -> None:
     assert other_city.json()["items"] == []
 
 
+def test_search_words_match_the_city(api: ApiContext, bearer: Bearer) -> None:
+    owner, _ = user(api, bearer, "owner")
+    slug = make_org(api, owner)
+    place = f"Pho {api.tag}"
+    activity = published(api, owner, slug, title="Don rac bai bien", city=place)
+    found = api.client.get("/activities", params={"q": place.upper()})
+    assert found.status_code == 200
+    assert [item["id"] for item in found.json()["items"]] == [activity["id"]]
+    assert found.json()["total"] == 1
+    assert found.json()["items"][0]["city"] == place
+
+
 def test_publish_reports_what_is_missing(api: ApiContext, bearer: Bearer) -> None:
     owner, _ = user(api, bearer, "owner")
     slug = make_org(api, owner)

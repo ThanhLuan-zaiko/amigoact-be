@@ -10,7 +10,7 @@ from src.auth.errors import api_error
 from src.models.auth import User
 from src.models.organizations import Organization
 from src.models.posts import OrgPost, PostComment
-from src.posts import comments
+from src.posts import comment_likes, comments
 from src.posts.schemas import (
     CommentCreate,
     CommentPage,
@@ -59,6 +59,28 @@ def list_comments(
     return CommentPage(items=items, next_after=next_after)
 
 
+@router.get("/comments/{comment_id}/replies")
+def list_replies(
+    comment_id: Uuid7,
+    principal: OptionalPrincipal,
+    db: Db,
+    after: Annotated[Uuid7 | None, Query()] = None,
+    limit: Limit = 50,
+) -> CommentPage:
+    """The replies of a top-level comment, oldest first."""
+    viewer_id = principal.user.id if principal else None
+    comment = db.get(PostComment, comment_id)
+    if comment is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "comment_not_found")
+    post = load_visible_post(db, comment.post_id, viewer_id)
+    rows = comments.list_comments(
+        db, post, after=after, limit=limit, parent_id=comment.comment_id
+    )
+    items = to_comment_responses(db, post, rows[:limit], viewer_id)
+    next_after = rows[limit - 1][0].comment_id if len(rows) > limit else None
+    return CommentPage(items=items, next_after=next_after)
+
+
 @router.post("/posts/{post_id}/comments", status_code=status.HTTP_201_CREATED)
 def add_comment(
     post_id: Uuid7, payload: CommentCreate, principal: CurrentPrincipal, db: Db
@@ -70,6 +92,7 @@ def add_comment(
         load_live_org(db, post.org_id),
         principal.user.id,
         payload.body,
+        payload.parent_id,
     )
     return _one(db, post, comment, principal.user.full_name, principal.user.id)
 
@@ -81,6 +104,18 @@ def edit_comment(
     comment, post, org = _load_comment(db, comment_id, principal.user.id)
     comment = comments.edit_comment(db, comment, org, principal.user.id, payload.body)
     return _one(db, post, comment, principal.user.full_name, principal.user.id)
+
+
+@router.put("/comments/{comment_id}/like", status_code=status.HTTP_204_NO_CONTENT)
+def like_comment(comment_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
+    comment, post, _org = _load_comment(db, comment_id, principal.user.id)
+    comment_likes.like_comment(db, post, comment, principal.user.id)
+
+
+@router.delete("/comments/{comment_id}/like", status_code=status.HTTP_204_NO_CONTENT)
+def unlike_comment(comment_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
+    comment, _post, _org = _load_comment(db, comment_id, principal.user.id)
+    comment_likes.unlike_comment(db, comment, principal.user.id)
 
 
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)

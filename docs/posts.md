@@ -57,12 +57,14 @@ Người đăng có thể chọn `visibility` khác mặc định khi tạo ho�
 ## Bình luận
 
 - Chỉ thành viên đang hoạt động bình luận được, và chỉ trên bài đã đăng. Khách chỉ đọc được bình luận của bài họ xem được.
-- Bình luận phẳng, sắp theo thời gian tăng dần. Trang đi tiếp bằng `after`.
+- Bình luận sắp theo thời gian tăng dần, trang đi tiếp bằng `after`. `GET /posts/{id}/comments` chỉ trả bình luận gốc.
+- **Trả lời** một cấp, như các mạng xã hội: gửi `parent_id` khi tạo bình luận. Trả lời một câu trả lời thì vào cùng luồng của bình luận gốc (`parent_id` luôn là bình luận gốc). `parent_id` của bài khác hoặc của bình luận đã xóa trả 422 `comment_parent_invalid`. Đọc câu trả lời bằng `GET /comments/{id}/replies?after=&limit=`, cũ nhất trước.
+- **Thích** (`PUT /comments/{id}/like`, bỏ thích `DELETE /comments/{id}/like`, đều trả 204 và gọi lại không đổi gì): ai đăng nhập và đọc được bài đều thích được, không cần là thành viên. Bình luận đã xóa trả 404. Giới hạn `LIKE_LIMIT` lần mỗi giờ. Bảng `org_post_comment_likes`, một dòng cho mỗi người và bình luận.
 - **Sửa** (`PATCH /comments/{id}`): chỉ người viết, khi còn là thành viên, trong **15 phút** sau khi viết (`COMMENT_EDIT_MINUTES`). Quá hạn trả 409 `comment_edit_expired`. Ghi `edited_at`.
 - **Xóa mềm** (`DELETE /comments/{id}`): người viết hoặc quản trị viên. Bình luận giữ chỗ trong luồng, trả về với `deleted: true` và `body` rỗng, nội dung cũ không bao giờ rời server. Xóa lần hai trả 404.
 - **Khôi phục** (`POST /comments/{id}/restore`): chủ sở hữu hoặc quản trị viên. Bình luận chưa bị xóa trả 409 `comment_not_deleted`.
 - **Xóa cứng**: đi cùng bài khi bài bị xóa vĩnh viễn.
-- Mỗi bình luận trả về `can_edit`, `can_delete`, `can_restore`, `edited_at`. `comment_count` của bài không đếm bình luận đã xóa.
+- Mỗi bình luận trả về `can_edit`, `can_delete`, `can_restore`, `edited_at`, `author_avatar_url`, `parent_id`, `reply_count` (câu trả lời chưa xóa), `like_count` và `liked` (người xem đã thích chưa, khách luôn `false`). `comment_count` của bài đếm cả câu trả lời, không đếm bình luận đã xóa.
 - Bình luận hiện tên người viết (`author_name`). Bài không hiện tên tác giả, chỉ hiện tên tổ chức.
 
 ## Thẻ
@@ -89,6 +91,15 @@ Người đăng có thể chọn `visibility` khác mặc định khi tạo ho�
 - Bài chỉ thành viên không được có ảnh (`members_post_has_no_media`). Lý do: quyền xem ảnh theo nhóm chưa có. Bài công khai có ảnh thì không đổi được sang chỉ thành viên, cho đến khi gỡ ảnh.
 - Tối đa 10 tệp (ảnh và video cộng lại) mỗi bài.
 
+## Ảnh bài trên thẻ hoạt động và tổ chức
+
+Thẻ trong danh sách hoạt động và danh bạ tổ chức mượn ảnh từ bài viết (`src/posts/pictures.py`):
+
+- Chỉ tính bài mà khách cũng đọc được: đã đăng, công khai, không bị ẩn, không bị xóa, thuộc tổ chức còn hoạt động (cùng điều kiện `published_posts(None)`). Bài nháp, bài bị ẩn và bài đã xóa không bao giờ lộ ảnh ra thẻ.
+- Chỉ lấy ảnh tĩnh (`image/*`), bỏ video.
+- Hoạt động: ảnh đầu tiên của bài mới nhất gắn với hoạt động (`picture`), không có thì ảnh bìa tổ chức.
+- Tổ chức: tối đa 4 ảnh (`post_pictures`), bài mới nhất trước, trong một bài theo thứ tự ảnh.
+
 ## Danh sách
 
 - Bảng tin tổ chức: sắp theo mã bài, mới nhất trước. Lọc theo loại (`kind`) và chỉ bài ghim (`pinned_only`).
@@ -114,7 +125,10 @@ Người đăng có thể chọn `visibility` khác mặc định khi tạo ho�
 | POST | `/posts/{id}/restore` | Chủ sở hữu, quản trị viên |
 | DELETE | `/posts/{id}/purge` | Chủ sở hữu |
 | GET | `/posts/{id}/comments` | Ai cũng xem, theo quyền xem |
-| POST | `/posts/{id}/comments` | Thành viên đang hoạt động |
+| POST | `/posts/{id}/comments` | Thành viên đang hoạt động. `parent_id` để trả lời |
+| GET | `/comments/{id}/replies` | Ai cũng xem, theo quyền xem của bài |
+| PUT | `/comments/{id}/like` | Đã đăng nhập và đọc được bài |
+| DELETE | `/comments/{id}/like` | Đã đăng nhập và đọc được bài |
 | PATCH | `/comments/{id}` | Người viết, trong 15 phút |
 | DELETE | `/comments/{id}` | Người viết hoặc quản trị viên (xóa mềm) |
 | POST | `/comments/{id}/restore` | Chủ sở hữu, quản trị viên |
@@ -153,6 +167,7 @@ Mỗi bài trả về `viewer` với bốn cờ: `can_edit`, `can_delete`, `can_
 | `comment_not_deleted` | Bình luận chưa bị xóa |
 | `comment_forbidden` | Chỉ thành viên đang hoạt động bình luận được. Chỉ người viết hoặc quản trị viên xóa được |
 | `comment_not_found` | Bình luận không tồn tại |
+| `comment_parent_invalid` | Bình luận được trả lời không thuộc bài này hoặc đã bị xóa |
 | `media_not_found` | Ảnh không tồn tại hoặc không phải của tác giả |
 | `members_post_has_no_media` | Bài chỉ thành viên không được có ảnh |
 

@@ -83,3 +83,20 @@ class PostComment(Base):
     edited_at: Mapped[datetime | None]
     deleted_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # The top-level comment this one answers. Replies are one level deep.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("org_post_comments.comment_id", ondelete="CASCADE")
+    )
+
+
+class PostCommentLike(Base):
+    __tablename__ = "org_post_comment_likes"
+
+    comment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("org_post_comments.comment_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

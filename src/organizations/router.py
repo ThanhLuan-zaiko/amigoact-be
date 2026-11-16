@@ -26,6 +26,7 @@ from src.organizations.schemas import (
     OrganizationUpdateRequest,
     ViewerMembership,
 )
+from src.posts.pictures import org_post_pictures
 from src.validation import Uuid7
 
 router = APIRouter(
@@ -62,7 +63,11 @@ def list_organizations(
 ) -> OrganizationPage:
     # An anonymous visitor owns nothing, so the flag changes nothing for them.
     excluded = principal.user.id if exclude_owned and principal else None
-    return service.list_organizations(db, q, limit, offset, excluded)
+    page = service.list_organizations(db, q, limit, offset, excluded)
+    pictures = org_post_pictures(db, {item.id for item in page.items})
+    for item in page.items:
+        item.post_pictures = pictures.get(item.id, [])
+    return page
 
 
 @router.get("/mine")

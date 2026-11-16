@@ -17,6 +17,7 @@ from src.models.tags import Tag
 from src.organizations.access import ACTIVE, Access, get_access
 from src.organizations.permissions import POSTS_MODERATE, POSTS_PIN
 from src.posts.activity_link import activity_summaries
+from src.posts.comment_stats import comment_stats
 from src.posts.hiding import sees_hidden
 from src.posts.queries import next_page_cursor
 from src.posts.rules import POST_ACTIVE, comment_editable
@@ -146,6 +147,7 @@ def to_comment_responses(
         access is not None and access.status == ACTIVE and access.has(POSTS_MODERATE)
     )
     now = datetime.now(UTC)
+    stats = comment_stats(db, [comment for comment, _name in rows], viewer_id)
     items = []
     for comment, author_name in rows:
         deleted = comment.deleted_at is not None
@@ -163,6 +165,11 @@ def to_comment_responses(
                 can_restore=deleted and manager,
                 created_at=comment.created_at,
                 edited_at=comment.edited_at,
+                author_avatar_url=stats.avatars.get(comment.author_id),
+                parent_id=comment.parent_id,
+                reply_count=stats.replies.get(comment.comment_id, 0),
+                like_count=stats.likes.get(comment.comment_id, 0),
+                liked=comment.comment_id in stats.liked,
             )
         )
     return items

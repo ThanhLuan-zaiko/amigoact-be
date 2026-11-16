@@ -17,7 +17,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.auth.schemas import Address, Phone, ShortText, TaxCode, field_errors
-from src.media.focus import Focus
+from src.media.focus import CardPicture, Focus
 from src.organizations.gallery_items import MAX_GALLERY_ITEMS
 from src.organizations.role_schemas import MemberRoleBadge
 from src.validation import StrictBool, Uuid7, multi_line, single_line
@@ -179,6 +179,8 @@ class OrganizationSummary(BaseModel):
     # Spots that crops of the logo and cover keep in view, or null.
     logo_focus: Focus | None = None
     cover_focus: Focus | None = None
+    # Set on the public directory: pictures from the newest public posts.
+    post_pictures: list[CardPicture] = []
 
 
 class OrganizationPage(BaseModel):
