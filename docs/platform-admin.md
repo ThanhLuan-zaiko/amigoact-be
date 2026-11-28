@@ -85,6 +85,8 @@ Tất cả route nằm dưới `/platform` và cần đăng nhập:
 - `GET /platform/admins`, `POST /platform/admins`, `DELETE /platform/admins/{user_id}`: quản lý vai trò nền tảng.
 - `GET /platform/audit-logs`: nhật ký kiểm soát, lọc theo hành động, tổ chức và người thực hiện.
 
+Thu hồi vai trò `platform_admin` cuối cùng bị chặn với `platform_last_admin` khi không còn lá chắn nào: không còn grant `platform_admin` nào khác còn hạn của một tài khoản active, và không có quản trị viên bootstrap **hiệu dụng** — tức email nằm trong `PLATFORM_ADMIN_EMAILS` nhưng tài khoản phải đã đăng ký, đã xác minh email và còn active. Một email chỉ mới ghi trong `.env` mà chưa ai đăng ký hay chưa xác minh không được tính là lá chắn. Nếu chính người bị thu hồi là quản trị viên bootstrap hiệu dụng thì thao tác vẫn được cho phép, vì họ giữ nguyên quyền qua `.env`.
+
 ## Quy tắc kiểm duyệt
 
 - Chỉ quản trị nền tảng thay đổi được `legal_status`; chủ tổ chức vẫn không tự đặt trạng thái này.

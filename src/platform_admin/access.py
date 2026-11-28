@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from fastapi import status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from src.auth.errors import api_error
@@ -36,6 +36,24 @@ def is_bootstrap_admin(user: User) -> bool:
     return (
         user.email_verified_at is not None and user.email.lower() in bootstrap_emails()
     )
+
+
+def has_effective_bootstrap_admin(db: Session) -> bool:
+    """A configured email is only a safety net when its user can actually sign in:
+    registered, email verified, and active."""
+    configured = bootstrap_emails()
+    if not configured:
+        return False
+    user = db.scalar(
+        select(User.id)
+        .where(
+            func.lower(User.email).in_(configured),
+            User.email_verified_at.is_not(None),
+            User.status == "active",
+        )
+        .limit(1)
+    )
+    return user is not None
 
 
 def get_platform_access(db: Session, user: User) -> PlatformAccess:

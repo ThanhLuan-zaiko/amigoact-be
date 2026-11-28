@@ -11,10 +11,41 @@ from src.auth.errors import api_error
 from src.models.auth import User
 from src.models.organizations import Role
 from src.models.platform import PlatformUserRole
-from src.platform_admin.access import bootstrap_emails
+from src.platform_admin.access import bootstrap_emails, has_effective_bootstrap_admin
 from src.platform_admin.audit import write_audit
 from src.platform_admin.permissions import ADMIN_ROLE
 from src.platform_admin.schemas import PlatformAdminResponse
+
+
+def last_admin_revoke_blocked(
+    remaining_admins: int, bootstrap_safety_net: bool
+) -> bool:
+    """The last administrator may only be revoked when a bootstrap safety net exists."""
+    return remaining_admins == 0 and not bootstrap_safety_net
+
+
+def _count_remaining_admins(db: Session, user_id: uuid.UUID) -> int:
+    """Non-expired administrator grants besides the target's own, and only the ones
+    whose user can still sign in. A grant nobody can use is no safety net."""
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(PlatformUserRole)
+            .join(Role, Role.id == PlatformUserRole.role_id)
+            .join(User, User.id == PlatformUserRole.user_id)
+            .where(
+                Role.org_id.is_(None),
+                Role.code == ADMIN_ROLE,
+                PlatformUserRole.user_id != user_id,
+                User.status == "active",
+                or_(
+                    PlatformUserRole.expires_at.is_(None),
+                    PlatformUserRole.expires_at > datetime.now(UTC),
+                ),
+            )
+        )
+        or 0
+    )
 
 
 def _role(db: Session, code: str) -> Role:
@@ -145,29 +176,10 @@ def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -
         raise api_error(status.HTTP_404_NOT_FOUND, "platform_admin_not_found")
     role = db.get(Role, grant.role_id)
     if role and role.code == ADMIN_ROLE:
-        admins = (
-            db.scalar(
-                select(func.count())
-                .select_from(PlatformUserRole)
-                .join(Role, Role.id == PlatformUserRole.role_id)
-                .where(
-                    Role.org_id.is_(None),
-                    Role.code == ADMIN_ROLE,
-                    or_(
-                        PlatformUserRole.expires_at.is_(None),
-                        PlatformUserRole.expires_at > datetime.now(UTC),
-                    ),
-                )
-            )
-            or 0
-        )
-        target = db.get(User, user_id)
-        target_bootstrap = bool(
-            target
-            and target.email_verified_at is not None
-            and target.email.lower() in bootstrap_emails()
-        )
-        if admins <= 1 and not target_bootstrap and not bootstrap_emails():
+        # A bootstrap-effective target keeps full access without the grant, so
+        # they are part of the safety net and this guard does not block.
+        remaining = _count_remaining_admins(db, user_id)
+        if last_admin_revoke_blocked(remaining, has_effective_bootstrap_admin(db)):
             raise api_error(status.HTTP_409_CONFLICT, "platform_last_admin")
     db.delete(grant)
     write_audit(
