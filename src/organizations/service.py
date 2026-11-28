@@ -310,7 +310,9 @@ def list_organizations(
     excluded_owner_id: uuid.UUID | None = None,
 ) -> OrganizationPage:
     query = select(Organization, _member_count()).where(
-        *live_organization(), Organization.listed_publicly.is_(True)
+        *live_organization(),
+        Organization.listed_publicly.is_(True),
+        Organization.platform_hidden.is_(False),
     )
     # Filter in the query, so every page stays full and next_offset stays correct.
     if excluded_owner_id is not None:

@@ -107,3 +107,6 @@ Xem [CONTRIBUTING.md](.github/CONTRIBUTING.md) để biết cách tạo nhánh, 
 ## Giấy phép
 
 Dự án được phát hành theo giấy phép MIT. Xem [LICENSE](LICENSE).
+- [Quản trị nền tảng](docs/platform-admin.md)
+
+Tạo tài khoản quản trị nền tảng đầu tiên sau khi điền biến trong `.env`: `uv run python scripts/create_platform_admin.py --apply` (xem `docs/platform-admin.md`).

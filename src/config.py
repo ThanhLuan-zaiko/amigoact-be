@@ -71,6 +71,15 @@ def get_media_settings() -> MediaSettings:
     return MediaSettings()
 
 
+class PlatformSettings(DotenvSettings):
+    """Platform administration bootstrap and one-time account provisioning."""
+
+    platform_admin_emails: str = ""
+    # Used only by scripts/create_platform_admin.py. Remove it after provisioning.
+    platform_admin_password: str = ""
+    platform_admin_full_name: str = "Platform Admin"
+
+
 class ChatSettings(DotenvSettings):
     """Key that encrypts chat messages. Losing it makes the stored messages unreadable."""
 
@@ -87,6 +96,11 @@ class ChatSettings(DotenvSettings):
         if len(raw) != 32:
             raise ValueError("CHAT_ENCRYPTION_KEY must decode to 32 bytes")
         return value
+
+
+@lru_cache
+def get_platform_settings() -> PlatformSettings:
+    return PlatformSettings()
 
 
 @lru_cache

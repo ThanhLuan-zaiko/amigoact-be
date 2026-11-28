@@ -1,0 +1,181 @@
+"""Granting and revoking platform roles."""
+
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from src.auth.errors import api_error
+from src.models.auth import User
+from src.models.organizations import Role
+from src.models.platform import PlatformUserRole
+from src.platform_admin.access import bootstrap_emails
+from src.platform_admin.audit import write_audit
+from src.platform_admin.permissions import ADMIN_ROLE
+from src.platform_admin.schemas import PlatformAdminResponse
+
+
+def _role(db: Session, code: str) -> Role:
+    role = db.scalar(select(Role).where(Role.org_id.is_(None), Role.code == code))
+    if role is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "platform_role_not_found")
+    return role
+
+
+def _active_grant(db: Session, user_id: uuid.UUID) -> PlatformUserRole | None:
+    now = datetime.now(UTC)
+    return db.scalar(
+        select(PlatformUserRole)
+        .join(Role, Role.id == PlatformUserRole.role_id)
+        .where(
+            PlatformUserRole.user_id == user_id,
+            Role.org_id.is_(None),
+            or_(
+                PlatformUserRole.expires_at.is_(None),
+                PlatformUserRole.expires_at > now,
+            ),
+        )
+        .limit(1)
+    )
+
+
+def list_admins(db: Session) -> list[PlatformAdminResponse]:
+    now = datetime.now(UTC)
+    rows = db.execute(
+        select(
+            User, Role.code, PlatformUserRole.granted_at, PlatformUserRole.expires_at
+        )
+        .join(PlatformUserRole, PlatformUserRole.user_id == User.id)
+        .join(Role, Role.id == PlatformUserRole.role_id)
+        .where(
+            Role.org_id.is_(None),
+            or_(
+                PlatformUserRole.expires_at.is_(None),
+                PlatformUserRole.expires_at > now,
+            ),
+        )
+        .order_by(User.email, Role.code)
+    ).all()
+    by_user: dict[uuid.UUID, PlatformAdminResponse] = {}
+    for user, code, granted_at, expires_at in rows:
+        item = by_user.setdefault(
+            user.id,
+            PlatformAdminResponse(
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                roles=[],
+                bootstrap=False,
+                granted_at=granted_at,
+                expires_at=expires_at,
+            ),
+        )
+        item.roles.append(code)
+    configured = bootstrap_emails()
+    if configured:
+        users = db.scalars(
+            select(User).where(func.lower(User.email).in_(configured))
+        ).all()
+        for user in users:
+            if user.email_verified_at is None:
+                continue
+            existing = by_user.get(user.id)
+            if existing is None:
+                by_user[user.id] = PlatformAdminResponse(
+                    user_id=user.id,
+                    email=user.email,
+                    full_name=user.full_name,
+                    roles=[ADMIN_ROLE],
+                    bootstrap=True,
+                    granted_at=None,
+                    expires_at=None,
+                )
+            else:
+                existing.bootstrap = True
+                if ADMIN_ROLE not in existing.roles:
+                    existing.roles.append(ADMIN_ROLE)
+    return sorted(by_user.values(), key=lambda item: item.email)
+
+
+def grant_admin(
+    db: Session, email: str, role_code: str, actor: User, ip: str | None
+) -> PlatformAdminResponse:
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or user.status != "active":
+        raise api_error(status.HTTP_404_NOT_FOUND, "user_not_found")
+    if _active_grant(db, user.id) is not None:
+        raise api_error(status.HTTP_409_CONFLICT, "platform_role_already_granted")
+    role = _role(db, role_code)
+    db.add(
+        PlatformUserRole(
+            user_id=user.id,
+            role_id=role.id,
+            granted_by=actor.id,
+            granted_at=datetime.now(UTC),
+        )
+    )
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="platform.admin.grant",
+        resource_type="user",
+        resource_id=user.id,
+        ip=ip,
+        metadata={"role": role_code, "email": user.email},
+    )
+    db.commit()
+    return PlatformAdminResponse(
+        user_id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        roles=[role_code],
+        bootstrap=user.email.lower() in bootstrap_emails(),
+        granted_at=datetime.now(UTC),
+        expires_at=None,
+    )
+
+
+def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -> None:
+    if user_id == actor.id:
+        raise api_error(status.HTTP_409_CONFLICT, "platform_cannot_revoke_self")
+    grant = _active_grant(db, user_id)
+    if grant is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "platform_admin_not_found")
+    role = db.get(Role, grant.role_id)
+    if role and role.code == ADMIN_ROLE:
+        admins = (
+            db.scalar(
+                select(func.count())
+                .select_from(PlatformUserRole)
+                .join(Role, Role.id == PlatformUserRole.role_id)
+                .where(
+                    Role.org_id.is_(None),
+                    Role.code == ADMIN_ROLE,
+                    or_(
+                        PlatformUserRole.expires_at.is_(None),
+                        PlatformUserRole.expires_at > datetime.now(UTC),
+                    ),
+                )
+            )
+            or 0
+        )
+        target = db.get(User, user_id)
+        target_bootstrap = bool(
+            target
+            and target.email_verified_at is not None
+            and target.email.lower() in bootstrap_emails()
+        )
+        if admins <= 1 and not target_bootstrap and not bootstrap_emails():
+            raise api_error(status.HTTP_409_CONFLICT, "platform_last_admin")
+    db.delete(grant)
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="platform.admin.revoke",
+        resource_type="user",
+        resource_id=user_id,
+        ip=ip,
+    )
+    db.commit()

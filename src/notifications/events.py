@@ -33,6 +33,13 @@ NotificationType = Literal[
     "appeal_rejected",
     "certificate_issued",
     "certificate_revoked",
+    "organization_verified",
+    "organization_verification_rejected",
+    "organization_verification_revoked",
+    "organization_suspended",
+    "organization_reinstated",
+    "organization_hidden",
+    "organization_unhidden",
 ]
 NOTIFICATION_TYPES: tuple[str, ...] = get_args(NotificationType)
 

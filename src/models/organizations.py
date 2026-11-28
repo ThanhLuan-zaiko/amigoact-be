@@ -37,6 +37,8 @@ class Organization(Base):
     legal_rep_name: Mapped[str | None]
     legal_rep_position: Mapped[str | None]
     legal_status: Mapped[str] = mapped_column(server_default="none")
+    verified_at: Mapped[datetime | None]
+    verified_by: Mapped[uuid.UUID | None]
     logo_media_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media_assets.asset_id", ondelete="SET NULL")
     )
@@ -57,6 +59,8 @@ class Organization(Base):
     previous_slug: Mapped[str | None]
     # False keeps the organization out of the public directory. Its pages stay reachable.
     listed_publicly: Mapped[bool] = mapped_column(server_default="true")
+    # Platform moderation can hide it even when the owner lists it publicly.
+    platform_hidden: Mapped[bool] = mapped_column(server_default="false")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # Kept current by the set_updated_at trigger, not by the ORM.
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

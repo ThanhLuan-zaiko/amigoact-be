@@ -270,6 +270,8 @@ CREATE INDEX IF NOT EXISTS organizations_name_trgm_idx ON organizations USING gi
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS previous_slug text;
 -- Owners and admins can hide an organization from the public directory. Safe to run again.
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS listed_publicly boolean NOT NULL DEFAULT true;
+-- A platform admin can hide an organization from the public directory even when the owner lists it.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS platform_hidden boolean NOT NULL DEFAULT false;
 
 -- Bảng tra loại tổ chức (dữ liệu, không phải enum cứng).
 CREATE TABLE IF NOT EXISTS org_types (
@@ -464,6 +466,53 @@ INSERT INTO permissions (code, module, description) VALUES
     ('channels.read_restricted', 'chat',         'Read restricted channels without joining')
 ON CONFLICT (code) DO NOTHING;
 
+-- Platform administration permissions are system-level, not organization permissions.
+INSERT INTO permissions (code, module, description) VALUES
+    ('platform.organizations.read',    'platform', 'Read every organization and platform totals'),
+    ('platform.organizations.verify',  'platform', 'Verify or unverify organization legal details'),
+    ('platform.organizations.suspend', 'platform', 'Suspend and reinstate organizations'),
+    ('platform.organizations.hide',    'platform', 'Hide and unhide organizations in the public directory'),
+    ('platform.admins.read',           'platform', 'Read the platform administrator roster'),
+    ('platform.admins.manage',         'platform', 'Grant and revoke platform roles'),
+    ('platform.audit.read',            'platform', 'Read the platform audit log')
+ON CONFLICT (code) DO NOTHING;
+
+-- System platform roles. org_id NULL marks them as system roles; ids come from uuid.uuid7-shaped constants.
+INSERT INTO roles (id, org_id, code, name, description, is_system, position)
+SELECT '018f0000-0000-7000-8000-000000000001', NULL, 'platform_admin', 'Platform Admin', 'Full platform administration', true, 100
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE org_id IS NULL AND code = 'platform_admin');
+INSERT INTO roles (id, org_id, code, name, description, is_system, position)
+SELECT '018f0000-0000-7000-8000-000000000002', NULL, 'platform_moderator', 'Platform Moderator', 'Organization moderation without administrator management', true, 50
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE org_id IS NULL AND code = 'platform_moderator');
+
+INSERT INTO role_permissions (role_id, permission_code)
+SELECT r.id, p.code
+FROM roles r
+JOIN permissions p ON p.code IN (
+    'platform.organizations.read',
+    'platform.organizations.verify',
+    'platform.organizations.suspend',
+    'platform.organizations.hide',
+    'platform.admins.read',
+    'platform.admins.manage',
+    'platform.audit.read'
+)
+WHERE r.org_id IS NULL AND r.code = 'platform_admin'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_code)
+SELECT r.id, p.code
+FROM roles r
+JOIN permissions p ON p.code IN (
+    'platform.organizations.read',
+    'platform.organizations.verify',
+    'platform.organizations.suspend',
+    'platform.organizations.hide',
+    'platform.audit.read'
+)
+WHERE r.org_id IS NULL AND r.code = 'platform_moderator'
+ON CONFLICT DO NOTHING;
+
 -- Retired coarse codes (manage_*). Deleting a code removes it from every role.
 DELETE FROM permissions WHERE code LIKE 'manage\_%';
 
@@ -476,6 +525,7 @@ FROM roles r CROSS JOIN permissions p
 WHERE r.org_id IS NOT NULL AND r.code = 'admin'
   AND NOT EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id)
   AND p.code <> 'administrator' AND p.code NOT LIKE 'roles.%'
+  AND p.module <> 'platform'
 ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS user_permission_grants_user_idx ON user_permission_grants (user_id);
 

@@ -33,6 +33,7 @@ from src.organizations.gallery import router as organization_gallery_router
 from src.organizations.picture_router import router as organization_picture_router
 from src.organizations.role_router import router as organization_role_router
 from src.organizations.router import router as organizations_router
+from src.platform_admin.router import router as platform_admin_router
 from src.posts.comment_router import router as post_comment_router
 from src.posts.feed_router import router as feed_router
 from src.posts.router import router as posts_router
@@ -108,6 +109,7 @@ app.include_router(organizations_router)
 app.include_router(organization_gallery_router)
 app.include_router(organization_picture_router)
 app.include_router(organization_role_router)
+app.include_router(platform_admin_router)
 app.include_router(activities_router)
 app.include_router(activity_trash_router)
 app.include_router(attendance_router)

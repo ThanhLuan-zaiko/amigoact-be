@@ -20,6 +20,13 @@ SUBJECTS = {
     "appeal_rejected": "Your attendance appeal was rejected",
     "certificate_issued": "You received a certificate",
     "certificate_revoked": "A certificate was revoked",
+    "organization_verified": "Your organization was verified",
+    "organization_verification_rejected": "Organization verification was rejected",
+    "organization_verification_revoked": "Organization verification was revoked",
+    "organization_suspended": "Your organization was suspended",
+    "organization_reinstated": "Your organization was reinstated",
+    "organization_hidden": "Your organization was hidden",
+    "organization_unhidden": "Your organization is visible again",
 }
 
 

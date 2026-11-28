@@ -1,0 +1,143 @@
+"""Request and response bodies of the platform administration API."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from src.validation import multi_line
+
+Reason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=5, max_length=1000),
+    multi_line,
+]
+Note = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
+    multi_line,
+]
+PlatformRoleCode = Literal["platform_admin", "platform_moderator"]
+VerificationStatus = Literal["none", "pending", "verified"]
+
+
+class StrictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PlatformAccessResponse(BaseModel):
+    permissions: list[str]
+    roles: list[str]
+    bootstrap: bool
+
+
+class PlatformStats(BaseModel):
+    organizations_total: int
+    organizations_active: int
+    organizations_suspended: int
+    organizations_deleted: int
+    verification_pending: int
+    organizations_verified: int
+    organizations_hidden: int
+    users_total: int
+    activities_total: int
+    posts_total: int
+
+
+class PlatformOrganizationSummary(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    org_type: str
+    status: str
+    legal_status: str
+    listed_publicly: bool
+    platform_hidden: bool
+    owner_id: uuid.UUID
+    owner_name: str
+    owner_email: str
+    member_count: int
+    activity_count: int
+    created_at: datetime
+    verified_at: datetime | None
+    deleted_at: datetime | None
+
+
+class PlatformOrganizationPage(BaseModel):
+    items: list[PlatformOrganizationSummary]
+    next_offset: int | None
+    total: int
+
+
+class PlatformOrganizationDetail(PlatformOrganizationSummary):
+    description: str | None
+    join_policy: str
+    email: str | None
+    phone: str | None
+    website: str | None
+    address: str | None
+    city: str | None
+    legal_name: str | None
+    tax_code: str | None
+    license_number: str | None
+    legal_rep_name: str | None
+    legal_rep_position: str | None
+    verified_by: uuid.UUID | None
+    open_activity_count: int
+    volunteer_hours: float
+
+
+class VerificationUpdateRequest(StrictRequest):
+    status: VerificationStatus
+    note: Note | None = None
+
+
+class ReasonRequest(StrictRequest):
+    reason: Reason
+
+
+class NoteRequest(StrictRequest):
+    note: Note | None = None
+
+
+class AdminGrantRequest(StrictRequest):
+    email: str
+    role: PlatformRoleCode
+
+
+class AdminRoleRequest(StrictRequest):
+    role: PlatformRoleCode
+
+
+class PlatformAdminResponse(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    full_name: str
+    roles: list[str]
+    bootstrap: bool
+    granted_at: datetime | None
+    expires_at: datetime | None
+
+
+class AuditLogResponse(BaseModel):
+    log_id: uuid.UUID
+    occurred_at: datetime
+    actor_id: uuid.UUID | None
+    actor_name: str | None
+    actor_email: str | None
+    org_id: uuid.UUID | None
+    organization_name: str | None
+    organization_slug: str | None
+    action: str
+    resource_type: str | None
+    resource_id: uuid.UUID | None
+    result: str
+    ip: str | None
+    metadata: dict | None
+
+
+class AuditLogPage(BaseModel):
+    items: list[AuditLogResponse]
+    next_offset: int | None
+    total: int

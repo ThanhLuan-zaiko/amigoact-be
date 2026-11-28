@@ -22,6 +22,7 @@ from src.models.auth import AuthRateLimit, User
 from src.models.chat import OrgRoomMessage
 from src.models.media import MediaAsset
 from src.models.organizations import Organization
+from src.models.platform import AccessAuditLog
 from src.models.posts import OrgPost, PostComment
 
 PASSWORD = "Correct-Horse-7-Battery"
@@ -141,6 +142,9 @@ def api() -> Iterator[ApiContext]:
             connection.execute(delete(OrgPost).where(OrgPost.author_id.in_(user_ids)))
             connection.execute(
                 delete(OrgRoomMessage).where(OrgRoomMessage.author_id.in_(user_ids))
+            )
+            connection.execute(
+                delete(AccessAuditLog).where(AccessAuditLog.actor_id.in_(user_ids))
             )
             connection.execute(delete(User).where(User.email.like(f"%{tag}%")))
             connection.execute(

@@ -14,6 +14,9 @@ TICKET = "none: issues a socket ticket"
 PHASE_2 = "pending: phase 2 (activities, registrations, waitlist)"
 PHASE_3 = "pending: phase 3 (posts, comments, attendance)"
 PHASE_4 = "pending: phase 4 (organization profile, certificates, hours)"
+PLATFORM = (
+    "emits: notification.created on the owner user topic; suspension revokes org topics"
+)
 MESSAGE = "emits: message.created/updated/deleted on room:<id>"
 NOTIFY_READ = "emits: notification.read/read_all on user:<id>"
 ROOMS = "emits: rooms.changed on org:<id>, or user:<id> for the people it adds"
@@ -146,4 +149,11 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/comments/{comment_id}/restore"): PHASE_3,
     ("PUT", "/comments/{comment_id}/like"): PHASE_3,
     ("DELETE", "/comments/{comment_id}/like"): PHASE_3,
+    ("PATCH", "/platform/organizations/{org_id}/verification"): PLATFORM,
+    ("POST", "/platform/organizations/{org_id}/suspend"): PLATFORM,
+    ("POST", "/platform/organizations/{org_id}/unsuspend"): PLATFORM,
+    ("POST", "/platform/organizations/{org_id}/hide"): PLATFORM,
+    ("POST", "/platform/organizations/{org_id}/unhide"): PLATFORM,
+    ("POST", "/platform/admins"): PLATFORM,
+    ("DELETE", "/platform/admins/{user_id}"): PLATFORM,
 }
