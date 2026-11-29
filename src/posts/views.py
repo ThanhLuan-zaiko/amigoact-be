@@ -16,6 +16,7 @@ from src.models.posts import OrgPost, PostComment, PostMedia, PostTag
 from src.models.tags import Tag
 from src.organizations.access import ACTIVE, Access, get_access
 from src.organizations.permissions import POSTS_MODERATE, POSTS_PIN
+from src.organizations.pictures import picture_url
 from src.posts.activity_link import activity_summaries
 from src.posts.comment_stats import comment_stats
 from src.posts.hiding import sees_hidden
@@ -123,7 +124,11 @@ def to_responses(
             pinned=post.pinned_at is not None,
             hidden=post.hidden_at is not None,
             comment_count=comments.get(post.post_id, 0),
-            org=OrgRef(slug=orgs[post.org_id].slug, name=orgs[post.org_id].name),
+            org=OrgRef(
+                slug=orgs[post.org_id].slug,
+                name=orgs[post.org_id].name,
+                logo_url=picture_url(orgs[post.org_id].logo_media_id),
+            ),
             activity=(activities.get(post.activity_id) if post.activity_id else None),
             viewer=_viewer_flags(post, access.get(post.org_id), viewer_id),
             created_at=post.created_at,
@@ -157,6 +162,7 @@ def to_comment_responses(
                 id=comment.comment_id,
                 body="" if deleted else comment.body,
                 author_name=author_name,
+                author_id=comment.author_id,
                 deleted=deleted,
                 can_edit=mine
                 and not deleted

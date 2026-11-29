@@ -99,6 +99,11 @@ CREATE TABLE IF NOT EXISTS users (
     date_of_birth       date,
     gender              text CHECK (gender IN ('male', 'female', 'other', 'unspecified')),
     address             text,
+    bio                 text,                       -- giới thiệu ngắn hiện trên hồ sơ công khai
+    interests           text[] NOT NULL DEFAULT '{}',  -- sở thích / kỹ năng tự khai, hiện như thẻ trên hồ sơ
+    profile_visibility  text NOT NULL DEFAULT 'public'
+                        CHECK (profile_visibility IN ('public', 'private')),
+    email_visible       boolean NOT NULL DEFAULT false,  -- opt-in: hiện email trên hồ sơ công khai
     avatar_media_id     uuid,                       -- FK thêm sau media_assets
     last_login_at       timestamptz,
     last_seen_at        timestamptz,                -- presence (socket connect/disconnect)

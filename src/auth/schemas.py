@@ -24,7 +24,7 @@ from src.auth.validators import (
     normalize_tax_code,
     password_is_personal,
 )
-from src.validation import single_line
+from src.validation import StrictBool, multi_line, single_line
 
 MIN_BIRTH_YEAR = 1900
 
@@ -51,7 +51,26 @@ Address = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
     AfterValidator(single_line),
 ]
+Bio = Annotated[str, Field(max_length=2000), AfterValidator(multi_line)]
+Interest = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=40),
+    AfterValidator(single_line),
+]
+INTEREST_LIMIT = 15
 OpaqueToken = Annotated[str, Field(min_length=1, max_length=256)]
+
+
+def clean_interests(values: list[str]) -> list[str]:
+    """Case-insensitive duplicates collapse, keeping the first spelling."""
+    seen: set[str] = set()
+    result = []
+    for value in values:
+        key = value.casefold()
+        if key not in seen:
+            seen.add(key)
+            result.append(value)
+    return result
 
 
 def field_errors(title: str, errors: dict[str, tuple[str, str]]) -> ValidationError:
@@ -134,6 +153,17 @@ class ProfileUpdateRequest(BaseModel):
     legal_rep_name: ShortText | None = None
     legal_rep_id: LegalId | None = None
     legal_rep_position: ShortText | None = None
+    bio: Bio | None = None
+    interests: list[Interest] | None = Field(default=None, max_length=INTEREST_LIMIT)
+    # 'public' shows the volunteer profile to members; 'private' shows only name and avatar.
+    profile_visibility: Literal["public", "private"] | None = None
+    # Opt-in: show the account email on the public profile. Off by default.
+    email_visible: StrictBool | None = None
+
+    @field_validator("interests")
+    @classmethod
+    def dedupe_interests(cls, value: list[str] | None) -> list[str] | None:
+        return clean_interests(value) if value is not None else value
 
     @field_validator("date_of_birth")
     @classmethod
@@ -147,12 +177,21 @@ class ProfileUpdateRequest(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def reject_null_full_name(self) -> Self:
-        if "full_name" in self.model_fields_set and self.full_name is None:
-            raise field_errors(
-                "ProfileUpdateRequest",
-                {"full_name": ("required", "Full name cannot be empty")},
+    def reject_null_required_fields(self) -> Self:
+        # Interests and visibility have no empty state in the database: send a
+        # value or leave the field out, but null is never a meaningful update.
+        errors: dict[str, tuple[str, str]] = {
+            field: ("required", "This field cannot be empty")
+            for field in (
+                "full_name",
+                "interests",
+                "profile_visibility",
+                "email_visible",
             )
+            if field in self.model_fields_set and getattr(self, field) is None
+        }
+        if errors:
+            raise field_errors("ProfileUpdateRequest", errors)
         return self
 
 
@@ -172,6 +211,10 @@ class UserResponse(BaseModel):
     date_of_birth: date | None
     gender: str | None
     address: str | None
+    bio: str | None
+    interests: list[str]
+    profile_visibility: str
+    email_visible: bool
     email_verified_at: datetime | None
     last_login_at: datetime | None
     created_at: datetime

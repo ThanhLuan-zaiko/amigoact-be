@@ -25,16 +25,19 @@ def test_reply_body_takes_an_optional_uuid7_parent() -> None:
 
 
 def test_comment_response_defaults_to_no_likes_or_replies() -> None:
+    author = uuid.uuid7()
     body = CommentResponse(
         id=uuid.uuid7(),
         body="Hi",
         author_name="A",
+        author_id=author,
         can_delete=False,
         created_at=datetime(2026, 11, 16, tzinfo=UTC),
     )
     assert (body.reply_count, body.like_count, body.liked) == (0, 0, False)
     assert body.parent_id is None
     assert body.author_avatar_url is None
+    assert body.author_id == author
 
 
 def test_avatar_url_and_empty_stats() -> None:

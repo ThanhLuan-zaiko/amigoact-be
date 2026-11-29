@@ -43,7 +43,7 @@ Lỗi nghiệp vụ trả về `detail` là một mã cố định, ví dụ `em
 | `POST /auth/email/verify` | Không | Xác minh email |
 | `POST /auth/email/resend` | Có | Gửi lại liên kết xác minh |
 | `GET /account/me` | Có | Xem thông tin tài khoản |
-| `PATCH /account/me` | Có | Sửa thông tin. Chỉ các trường có trong body mới thay đổi |
+| `PATCH /account/me` | Có | Sửa thông tin. Chỉ các trường có trong body mới thay đổi. Gồm cả `bio`, `interests`, `profile_visibility` và `email_visible` của hồ sơ công khai — xem `docs/profiles.md` |
 
 Người dùng không thể đổi email hoặc tự xóa tài khoản. Email chỉ được xác định khi đăng ký và xác minh qua `POST /auth/email/verify`.
 

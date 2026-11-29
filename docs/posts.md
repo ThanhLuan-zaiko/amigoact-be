@@ -64,8 +64,8 @@ Người đăng có thể chọn `visibility` khác mặc định khi tạo ho�
 - **Xóa mềm** (`DELETE /comments/{id}`): người viết hoặc quản trị viên. Bình luận giữ chỗ trong luồng, trả về với `deleted: true` và `body` rỗng, nội dung cũ không bao giờ rời server. Xóa lần hai trả 404.
 - **Khôi phục** (`POST /comments/{id}/restore`): chủ sở hữu hoặc quản trị viên. Bình luận chưa bị xóa trả 409 `comment_not_deleted`.
 - **Xóa cứng**: đi cùng bài khi bài bị xóa vĩnh viễn.
-- Mỗi bình luận trả về `can_edit`, `can_delete`, `can_restore`, `edited_at`, `author_avatar_url`, `parent_id`, `reply_count` (câu trả lời chưa xóa), `like_count` và `liked` (người xem đã thích chưa, khách luôn `false`). `comment_count` của bài đếm cả câu trả lời, không đếm bình luận đã xóa.
-- Bình luận hiện tên người viết (`author_name`). Bài không hiện tên tác giả, chỉ hiện tên tổ chức.
+- Mỗi bình luận trả về `can_edit`, `can_delete`, `can_restore`, `edited_at`, `author_id` (địa chỉ hồ sơ công khai là `/users/<author_id>`, xem `docs/profiles.md`), `author_avatar_url`, `parent_id`, `reply_count` (câu trả lời chưa xóa), `like_count` và `liked` (người xem đã thích chưa, khách luôn `false`). `comment_count` của bài đếm cả câu trả lời, không đếm bình luận đã xóa.
+- Bình luận hiện tên người viết (`author_name`). Bài không hiện tên tác giả, chỉ hiện tên tổ chức. Phần tổ chức của bài (`org`) gồm `slug`, `name` và `logo_url` (đường dẫn tương đối tới logo, `null` khi tổ chức chưa gắn), để thẻ bài viết hiện được logo thay cho chữ cái đầu.
 
 ## Thẻ
 

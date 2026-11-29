@@ -38,6 +38,7 @@ from src.posts.comment_router import router as post_comment_router
 from src.posts.feed_router import router as feed_router
 from src.posts.router import router as posts_router
 from src.posts.trash_router import router as post_trash_router
+from src.profiles.router import router as profiles_router
 from src.realtime import bus
 from src.realtime.listener import Listener
 from src.realtime.socket import router as realtime_router
@@ -120,6 +121,7 @@ app.include_router(media_router)
 app.include_router(media_video_router)
 app.include_router(media_attach_router)
 app.include_router(posts_router)
+app.include_router(profiles_router)
 app.include_router(post_trash_router)
 app.include_router(post_comment_router)
 app.include_router(feed_router)

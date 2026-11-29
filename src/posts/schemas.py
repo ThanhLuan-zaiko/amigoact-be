@@ -110,6 +110,8 @@ class MediaItem(BaseModel):
 class OrgRef(BaseModel):
     slug: str
     name: str
+    # Relative path of the organization's logo, so cards can show it. Null when unset.
+    logo_url: str | None = None
 
 
 class PostViewer(BaseModel):
@@ -154,6 +156,8 @@ class CommentResponse(BaseModel):
     id: uuid.UUID
     body: str
     author_name: str
+    # Public profile address of the author is /users/<author_id>.
+    author_id: uuid.UUID
     deleted: bool = False
     can_edit: bool = False
     can_delete: bool

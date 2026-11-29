@@ -3,8 +3,8 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, func
-from sqlalchemy.dialects.postgresql import CITEXT
+from sqlalchemy import ForeignKey, Text, func
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.models.base import Base
@@ -29,6 +29,11 @@ class User(Base):
     # Allowed values are enforced by a CHECK constraint in schema.sql.
     gender: Mapped[str | None]
     address: Mapped[str | None]
+    bio: Mapped[str | None]
+    interests: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    # 'public' shows the volunteer profile to members; 'private' shows only name and avatar.
+    profile_visibility: Mapped[str] = mapped_column(server_default="public")
+    email_visible: Mapped[bool] = mapped_column(server_default="false")
     # The foreign key to media_assets is added by schema.sql after that table exists.
     avatar_media_id: Mapped[uuid.UUID | None]
     last_login_at: Mapped[datetime | None]

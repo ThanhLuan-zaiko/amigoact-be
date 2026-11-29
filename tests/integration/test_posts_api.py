@@ -243,13 +243,19 @@ def test_popular_tags_count_recent_visible_posts(
 ) -> None:
     owner, _ = user(api, bearer, "trend")
     slug = open_org(api, owner)
-    created(api, owner, slug, kind="announcement", tags=["Tinh nguyen ABC"])
-    created(api, owner, slug, kind="announcement", tags=["Tinh nguyen ABC"])
+    # A unique tag, so the exact count proves that recent visible posts are counted.
+    tag_name = f"Trend {api.tag[:8]}"
+    # The development database is shared and already holds popular tags. To reach
+    # the top ten for sure, the new tag must outcount the current leader.
+    items = api.client.get("/feed/popular-tags").json()["items"]
+    needed = (items[0]["count"] + 1) if items else 1
+    for _ in range(needed):
+        created(api, owner, slug, kind="announcement", tags=[tag_name])
 
     tags = api.client.get("/feed/popular-tags").json()["items"]
 
-    match = [tag for tag in tags if tag["name"] == "Tinh nguyen ABC"]
-    assert match and match[0]["count"] >= 2
+    assert tags[0]["name"] == tag_name
+    assert tags[0]["count"] == needed
 
 
 def test_media_on_a_public_post_becomes_public(
