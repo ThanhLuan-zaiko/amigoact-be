@@ -84,6 +84,7 @@ Tất cả route nằm dưới `/platform` và cần đăng nhập:
 - `POST /platform/organizations/{org_id}/hide` và `/unhide`: ẩn hoặc hiện lại trong danh mục công khai.
 - `GET /platform/admins`, `POST /platform/admins`, `DELETE /platform/admins/{user_id}`: quản lý vai trò nền tảng.
 - `GET /platform/audit-logs`: nhật ký kiểm soát, lọc theo hành động, tổ chức và người thực hiện.
+- `GET /platform/audit-logs/summary?days=N` (1–90, mặc định 30): tổng hợp trong N ngày UTC gần nhất — tổng số thao tác, số người thực hiện, top 8 hành động theo số lần, và chuỗi theo ngày đủ N mốc (ngày không có thao tác vẫn xuất hiện với 0). Cùng quyền `platform.audit.read`.
 
 Thu hồi vai trò `platform_admin` cuối cùng bị chặn với `platform_last_admin` khi không còn lá chắn nào: không còn grant `platform_admin` nào khác còn hạn của một tài khoản active, và không có quản trị viên bootstrap **hiệu dụng** — tức email nằm trong `PLATFORM_ADMIN_EMAILS` nhưng tài khoản phải đã đăng ký, đã xác minh email và còn active. Một email chỉ mới ghi trong `.env` mà chưa ai đăng ký hay chưa xác minh không được tính là lá chắn. Nếu chính người bị thu hồi là quản trị viên bootstrap hiệu dụng thì thao tác vẫn được cho phép, vì họ giữ nguyên quyền qua `.env`.
 

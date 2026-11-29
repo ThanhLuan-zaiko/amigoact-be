@@ -9,7 +9,7 @@ from src.auth.deps import Client, CurrentPrincipal, Db
 from src.notifications.delivery import deliver_emails
 from src.platform_admin import admins, service
 from src.platform_admin.access import get_platform_access, require_platform_permission
-from src.platform_admin.audit import list_audit_logs
+from src.platform_admin.audit import audit_summary, list_audit_logs
 from src.platform_admin.permissions import (
     ADMINS_MANAGE,
     ADMINS_READ,
@@ -22,6 +22,7 @@ from src.platform_admin.permissions import (
 from src.platform_admin.schemas import (
     AdminGrantRequest,
     AuditLogPage,
+    AuditLogSummary,
     NoteRequest,
     PlatformAccessResponse,
     PlatformAdminResponse,
@@ -194,6 +195,16 @@ def revoke_admin(
 ) -> None:
     require_platform_permission(db, principal.user, ADMINS_MANAGE)
     admins.revoke_admin(db, user_id, principal.user, client.ip)
+
+
+@router.get("/audit-logs/summary")
+def read_audit_log_summary(
+    principal: CurrentPrincipal,
+    db: Db,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+) -> AuditLogSummary:
+    require_platform_permission(db, principal.user, AUDIT_READ)
+    return audit_summary(db, days=days)
 
 
 @router.get("/audit-logs")

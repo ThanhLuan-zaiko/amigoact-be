@@ -145,3 +145,33 @@ def test_grant_and_revoke_platform_admin(api: ApiContext, bearer: Bearer) -> Non
         f"/platform/admins/{target['id']}", headers=admin_headers
     )
     assert response.status_code == 204, response.text
+
+
+def test_audit_log_summary_counts_actions_in_window(
+    api: ApiContext, bearer: Bearer
+) -> None:
+    owner_headers = bearer(api.register("owner")["tokens"]["access_token"])
+    org = create_org(api, owner_headers)
+    admin_headers = register_admin(api, bearer)
+
+    response = api.client.post(
+        f"/platform/organizations/{org['id']}/suspend",
+        headers=admin_headers,
+        json={"reason": "Vi pham tieu chuan cong dong"},
+    )
+    assert response.status_code == 200, response.text
+
+    response = api.client.get("/platform/audit-logs/summary", headers=admin_headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["days"] == 30
+    assert body["total"] >= 1
+    assert body["actors"] >= 1
+    assert len(body["by_day"]) == 30
+    assert sum(row["count"] for row in body["by_day"]) == body["total"]
+    assert body["by_day"][-1]["count"] >= 1
+
+    user_headers = bearer(api.register()["tokens"]["access_token"])
+    response = api.client.get("/platform/audit-logs/summary", headers=user_headers)
+    assert response.status_code == 403
+    assert response.json()["detail"] == "platform_forbidden"

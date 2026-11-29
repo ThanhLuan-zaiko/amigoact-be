@@ -1,7 +1,7 @@
 """Request and response bodies of the platform administration API."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -141,3 +141,21 @@ class AuditLogPage(BaseModel):
     items: list[AuditLogResponse]
     next_offset: int | None
     total: int
+
+
+class AuditActionCount(BaseModel):
+    action: str
+    count: int
+
+
+class AuditDayCount(BaseModel):
+    day: date
+    count: int
+
+
+class AuditLogSummary(BaseModel):
+    days: int
+    total: int
+    actors: int
+    by_action: list[AuditActionCount]
+    by_day: list[AuditDayCount]

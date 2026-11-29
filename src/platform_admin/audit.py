@@ -1,17 +1,23 @@
 """Writing and reading the platform access audit log."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.models.auth import User
 from src.models.organizations import Organization
 from src.models.platform import AccessAuditLog
 from src.pagination import count_rows
-from src.platform_admin.schemas import AuditLogPage, AuditLogResponse
+from src.platform_admin.schemas import (
+    AuditActionCount,
+    AuditDayCount,
+    AuditLogPage,
+    AuditLogResponse,
+    AuditLogSummary,
+)
 
 
 def write_audit(
@@ -110,4 +116,46 @@ def list_audit_logs(
         ],
         next_offset=offset + limit if len(rows) > limit else None,
         total=count_rows(db, query),
+    )
+
+
+SUMMARY_ACTION_LIMIT = 8
+
+
+def day_series(today: date, days: int) -> list[date]:
+    """The `days` dates ending at `today`, oldest first."""
+    first = today - timedelta(days=days - 1)
+    return [first + timedelta(days=index) for index in range(days)]
+
+
+def audit_summary(db: Session, *, days: int) -> AuditLogSummary:
+    """Action totals and a per-day series over the last `days` UTC days."""
+    window = day_series(datetime.now(UTC).date(), days)
+    since = datetime.combine(window[0], time.min, tzinfo=UTC)
+    in_window = AccessAuditLog.occurred_at >= since
+    day_of = func.date(func.timezone("UTC", AccessAuditLog.occurred_at))
+
+    action_rows = db.execute(
+        select(AccessAuditLog.action, func.count())
+        .where(in_window)
+        .group_by(AccessAuditLog.action)
+        .order_by(func.count().desc(), AccessAuditLog.action)
+        .limit(SUMMARY_ACTION_LIMIT)
+    ).all()
+    day_rows = db.execute(
+        select(day_of, func.count()).where(in_window).group_by(day_of)
+    ).all()
+    per_day = {row[0]: row[1] for row in day_rows}
+
+    return AuditLogSummary(
+        days=days,
+        total=count_rows(db, select(AccessAuditLog).where(in_window)),
+        actors=db.scalar(
+            select(func.count(func.distinct(AccessAuditLog.actor_id))).where(in_window)
+        )
+        or 0,
+        by_action=[
+            AuditActionCount(action=row[0], count=row[1]) for row in action_rows
+        ],
+        by_day=[AuditDayCount(day=day, count=per_day.get(day, 0)) for day in window],
     )
