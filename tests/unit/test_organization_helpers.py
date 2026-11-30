@@ -57,7 +57,7 @@ def test_candidate_slug_adds_a_suffix_after_the_first_attempt() -> None:
     assert candidate_slug("doan", 1).startswith("doan-")
 
 
-@pytest.mark.parametrize("reserved", ["mine", "new"])
+@pytest.mark.parametrize("reserved", ["mine", "new", "joined"])
 def test_candidate_slug_never_returns_a_reserved_path(reserved: str) -> None:
     assert candidate_slug(reserved, 0) != reserved
 

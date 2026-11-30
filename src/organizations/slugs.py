@@ -7,7 +7,7 @@ import unicodedata
 SLUG_MAX_LENGTH = 60
 FALLBACK_SLUG = "to-chuc"
 # These are fixed paths under /organizations, so no organization may use them.
-RESERVED_SLUGS = frozenset({"mine", "new"})
+RESERVED_SLUGS = frozenset({"mine", "new", "joined"})
 # NFKD does not split the Vietnamese letter d with stroke, so it is mapped by hand.
 _STROKED_D = str.maketrans({"\u0111": "d", "\u0110": "D"})
 _NOT_SLUG_CHARACTERS = re.compile(r"[^a-z0-9]+")

@@ -6,7 +6,7 @@ Tài liệu này mô tả phần tổ chức của backend. Code nằm trong [`s
 
 - Mọi người dùng đã đăng nhập đều tạo được tổ chức và trở thành chủ sở hữu. Không cần là sinh viên, cũng không cần duyệt.
 - Mỗi tổ chức có một `slug` sinh từ tên, ví dụ `Đoàn trường` thành `doan-truong`. Trùng tên thì thêm hậu tố ngẫu nhiên. Slug không đổi sau khi tạo.
-- `mine` và `new` là slug dành riêng, vì chúng là đường dẫn cố định.
+- `mine`, `new` và `joined` là slug dành riêng, vì chúng là đường dẫn cố định.
 - Tổ chức bị tạm ngưng hoặc đã xóa mềm được coi như không tồn tại.
 
 ### Vai trò
