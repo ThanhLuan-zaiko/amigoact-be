@@ -21,6 +21,7 @@ from src.activities.rules import (
     PUBLISHED,
     REJECTED,
     WAITLISTED,
+    admission_needs_review,
     admitted_status,
     can_cancel_registration,
     initial_status,
@@ -40,7 +41,10 @@ from src.models.activities import (
     Registration,
     RegistrationStatusHistory,
 )
+from src.models.organizations import Organization
 from src.notifications.events import notify_volunteer
+from src.organizations.access import get_access
+from src.organizations.permissions import ACTIVITIES_REGISTRATIONS
 
 REGISTER_LIMIT = 60
 REGISTER_WINDOW = 60 * 60
@@ -85,6 +89,18 @@ def _capacity(db: Session, activity: Activity, slot_id: uuid.UUID | None) -> int
     return slot.capacity if slot else None
 
 
+def _needs_review(db: Session, activity: Activity, user_id: uuid.UUID) -> bool:
+    if not requires_approval(activity.requirements_json):
+        return False
+    org = db.get(Organization, activity.org_id)
+    if org is None:
+        return True
+    return admission_needs_review(
+        requires_approval=True,
+        can_review=get_access(db, org, user_id).has(ACTIVITIES_REGISTRATIONS),
+    )
+
+
 def promote_waitlist(
     db: Session,
     activity: Activity,
@@ -122,7 +138,7 @@ def promote_waitlist(
         record_change(
             db,
             registration,
-            admitted_status(requires_approval(activity.requirements_json)),
+            admitted_status(_needs_review(db, activity, registration.student_id)),
             actor_id,
             "promoted_from_waitlist",
         )
@@ -180,7 +196,7 @@ def register(
     new_status = initial_status(
         capacity=slot.capacity if slot else activity.max_participants,
         taken=held_seats(db, activity.id, slot_id),
-        needs_approval=requires_approval(activity.requirements_json),
+        needs_approval=_needs_review(db, activity, user_id),
     )
     registration = existing or Registration(
         registration_id=uuid.uuid7(),

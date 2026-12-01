@@ -90,7 +90,7 @@ Sau khi hoạt động bắt đầu, người có đăng ký được duyệt m�
 | POST | `/activities/{id}/hour-adjustments` | Ban quản trị |
 | GET, PUT | `/organizations/{slug}/hour-rule` | Ban quản trị |
 
-Sau khi hoạt động kết thúc, không sửa được điểm danh nữa. Việc sửa đi qua khiếu nại và điều chỉnh giờ.
+Sau khi hoạt động kết thúc, không sửa được điểm danh nữa. Việc sửa đi qua khiếu nại và điều chỉnh giờ. Mỗi dòng trong `entries` của `/hours/mine` có `organization_name` và `organization_slug`; cả hai là `null` khi dòng giờ không gắn với một tổ chức.
 
 ## Kiểm tra dữ liệu
 

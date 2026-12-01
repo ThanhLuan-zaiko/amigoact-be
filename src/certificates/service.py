@@ -205,7 +205,13 @@ def activity_certificates(db: Session, activity_id: uuid.UUID) -> ActivityCertif
 
 def my_certificates(db: Session, user_id: uuid.UUID) -> list[MyCertificate]:
     rows = db.execute(
-        select(Certificate, Activity.title, Organization.name, CertificateTemplate)
+        select(
+            Certificate,
+            Activity.title,
+            Organization.name,
+            Organization.slug,
+            CertificateTemplate,
+        )
         .join(Activity, Activity.id == Certificate.activity_id)
         .join(Organization, Organization.id == Activity.org_id)
         .outerjoin(
@@ -225,9 +231,10 @@ def my_certificates(db: Session, user_id: uuid.UUID) -> list[MyCertificate]:
             activity_id=certificate.activity_id,
             activity_title=title,
             organization_name=org_name,
+            organization_slug=org_slug,
             design=design_of(template),
         )
-        for certificate, title, org_name, template in rows
+        for certificate, title, org_name, org_slug, template in rows
     ]
 
 

@@ -11,17 +11,40 @@ from src.chat.crypto import open_text
 from src.chat.schemas import MessageResponse, ReactionCount, ReplyPreview
 from src.models.auth import User
 from src.models.chat import OrgRoomMessage, OrgRoomPin, OrgRoomReaction
+from src.models.organizations import Organization
+from src.organizations.role_schemas import MemberRoleBadge
+from src.organizations.roles import member_role_badges
+
+
+def top_role(
+    badges: dict[uuid.UUID, list[MemberRoleBadge]],
+    author_id: uuid.UUID,
+    owner_id: uuid.UUID | None,
+) -> MemberRoleBadge | None:
+    """The badge beside an author: the owner gets none, others get their highest role."""
+    if author_id == owner_id:
+        return None
+    found = badges.get(author_id) or []
+    return found[0] if found else None
 
 
 def message_responses(
     db: Session,
     messages: list[OrgRoomMessage],
     viewer_id: uuid.UUID | None,
+    org_id: uuid.UUID,
 ) -> list[MessageResponse]:
-    """The viewer only changes the "mine" flags and nothing else, so events can omit it."""
+    """The viewer only changes the "mine" flags and nothing else, so events can omit it.
+
+    Every message of one call sits in the same room, so they share the organization:
+    the owner lookup and the role badges are one batch for the whole list.
+    """
     if not messages:
         return []
     ids = [message.message_id for message in messages]
+    author_ids = list({message.author_id for message in messages})
+    owner_id = db.scalar(select(Organization.owner_id).where(Organization.id == org_id))
+    badges = member_role_badges(db, org_id, author_ids)
     authors = dict(
         db.execute(
             select(User.id, User.full_name).where(
@@ -62,6 +85,8 @@ def message_responses(
             room_id=message.room_id,
             author_id=message.author_id,
             author_name=authors.get(message.author_id, ""),
+            author_is_owner=message.author_id == owner_id,
+            author_role=top_role(badges, message.author_id, owner_id),
             body=open_text(message.body, message.message_id),
             attachments=files.get(message.message_id, []),
             reply_to=_reply(message),

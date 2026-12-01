@@ -40,9 +40,9 @@ def _event(kind: str, response: MessageResponse) -> dict[str, object]:
     }
 
 
-def _publish_message(db: Db, kind: str, message: OrgRoomMessage) -> None:
+def _publish_message(db: Db, kind: str, message: OrgRoomMessage, room: Room) -> None:
     """Sockets get the message without viewer-specific flags, so one copy serves them all."""
-    response = message_responses(db, [message], None)[0]
+    response = message_responses(db, [message], None, room.org_id)[0]
     publish(room_topic(message.room_id), _event(kind, response))
 
 
@@ -66,7 +66,7 @@ def list_messages(
     room = load_room(db, room_id, principal.user.id)
     rows = messages.list_messages(db, room, before=before, limit=limit)
     next_before = rows[limit - 1].message_id if len(rows) > limit else None
-    items = message_responses(db, rows[:limit], principal.user.id)
+    items = message_responses(db, rows[:limit], principal.user.id, room.org_id)
     return MessagePage(items=items, next_before=next_before)
 
 
@@ -76,7 +76,7 @@ def send_message(
 ) -> MessageResponse:
     room = load_room(db, room_id, principal.user.id)
     message = messages.send_message(db, room, principal.user.id, payload)
-    response = message_responses(db, [message], principal.user.id)[0]
+    response = message_responses(db, [message], principal.user.id, room.org_id)[0]
     publish(room_topic(room.room_id), _event("message.created", response))
     return response
 
@@ -87,8 +87,8 @@ def edit_message(
 ) -> MessageResponse:
     message, room = _load_with_room(db, message_id, principal.user.id)
     message = messages.edit_message(db, room, message, principal.user.id, payload.body)
-    _publish_message(db, "message.updated", message)
-    return message_responses(db, [message], principal.user.id)[0]
+    _publish_message(db, "message.updated", message, room)
+    return message_responses(db, [message], principal.user.id, room.org_id)[0]
 
 
 @router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -113,7 +113,7 @@ def add_reaction(
 ) -> None:
     message, room = _load_with_room(db, message_id, principal.user.id)
     messages.add_reaction(db, room, message, principal.user.id, payload.emoji)
-    _publish_message(db, "message.updated", message)
+    _publish_message(db, "message.updated", message, room)
 
 
 @router.delete(
@@ -123,16 +123,18 @@ def add_reaction(
 def remove_reaction(
     message_id: Uuid7, emoji: Emoji, principal: CurrentPrincipal, db: Db
 ) -> None:
-    message, _room = _load_with_room(db, message_id, principal.user.id)
+    message, room = _load_with_room(db, message_id, principal.user.id)
     messages.remove_reaction(db, message, principal.user.id, emoji)
-    _publish_message(db, "message.updated", message)
+    _publish_message(db, "message.updated", message, room)
 
 
 @router.get("/rooms/{room_id}/pins")
 def list_pins(room_id: Uuid7, principal: CurrentPrincipal, db: Db) -> MessageList:
     room = load_room(db, room_id, principal.user.id)
     rows = room_state.list_pins(db, room)
-    return MessageList(items=message_responses(db, rows, principal.user.id))
+    return MessageList(
+        items=message_responses(db, rows, principal.user.id, room.org_id)
+    )
 
 
 @router.post(
@@ -144,7 +146,7 @@ def pin_message(
     room = load_room(db, room_id, principal.user.id)
     message = messages.load_message(db, room, message_id)
     room_state.pin_message(db, room, message, principal.user.id)
-    _publish_message(db, "message.updated", message)
+    _publish_message(db, "message.updated", message, room)
 
 
 @router.delete(
@@ -156,7 +158,7 @@ def unpin_message(
     room = load_room(db, room_id, principal.user.id)
     message = messages.load_message(db, room, message_id)
     room_state.unpin_message(db, room, message, principal.user.id)
-    _publish_message(db, "message.updated", message)
+    _publish_message(db, "message.updated", message, room)
 
 
 @router.post("/rooms/{room_id}/read", status_code=status.HTTP_204_NO_CONTENT)

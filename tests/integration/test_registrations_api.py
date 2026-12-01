@@ -20,7 +20,8 @@ from tests.conftest import ApiContext
 def test_open_activity_approves_right_away(api: ApiContext, bearer: Bearer) -> None:
     owner, _ = user(api, bearer, "owner")
     volunteer, _ = user(api, bearer, "volunteer")
-    activity = published(api, owner, make_org(api, owner))
+    slug = make_org(api, owner)
+    activity = published(api, owner, slug)
 
     result = sign_up(api, volunteer, activity["id"], note="Toi co xe may")
     detail = api.client.get(f"/activities/{activity['id']}", headers=volunteer).json()
@@ -31,6 +32,7 @@ def test_open_activity_approves_right_away(api: ApiContext, bearer: Bearer) -> N
     assert detail["seats_taken"] == 1
     assert detail["viewer"]["registrations"][0]["id"] == result["id"]
     assert mine[0]["activity_title"] == activity["title"]
+    assert mine[0]["organization_slug"] == slug
     assert mine[0]["note"] == "Toi co xe may"
     assert mine[0]["can_cancel"] is True
 

@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from src.activities.rules import (
+    admission_needs_review,
     can_cancel_registration,
     completeness_errors,
     initial_status,
@@ -60,6 +61,24 @@ def test_initial_status(
         capacity=capacity, taken=taken, needs_approval=needs_approval
     )
     assert status == expected
+
+
+@pytest.mark.parametrize(
+    ("requires", "can_review", "expected"),
+    [
+        (False, False, False),
+        (False, True, False),
+        (True, False, True),
+        (True, True, False),
+    ],
+)
+def test_admission_needs_review(
+    requires: bool, can_review: bool, expected: bool
+) -> None:
+    assert (
+        admission_needs_review(requires_approval=requires, can_review=can_review)
+        is expected
+    )
 
 
 def test_requires_approval_defaults_to_false() -> None:

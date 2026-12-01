@@ -160,6 +160,7 @@ class HourEntry(BaseModel):
     activity_id: uuid.UUID | None
     activity_title: str | None
     organization_name: str | None
+    organization_slug: str | None
 
 
 class TermHours(BaseModel):

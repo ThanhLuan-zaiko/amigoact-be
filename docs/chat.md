@@ -17,6 +17,7 @@ Mỗi phòng có một mã (`room_id`). Có ba loại:
 - Người không thấy phòng nhận 404 `room_not_found`, không phải 403. Riêng danh sách kênh và tin nhắn riêng của tổ chức trả 403 khi không phải thành viên.
 - Kênh lưu trữ vẫn đọc được, nhưng không gửi, sửa hay phản ứng thêm được (`channel_archived`).
 - Hoạt động chưa có phòng chat.
+- Người tạo kênh giới hạn luôn là thành viên của kênh đó, kể cả khi họ không có `channels.read_restricted`: không ai tạo được kênh mà chính mình không xem được.
 
 ## Tin nhắn
 
@@ -24,6 +25,7 @@ Mỗi phòng có một mã (`room_id`). Có ba loại:
 - Tác giả sửa được tin của mình. Tin đã sửa có `edited_at`.
 - Tác giả xóa được tin của mình. Quản trị viên xóa được tin trong phòng chung và kênh. Trong tin nhắn riêng, chỉ tác giả xóa được: người kia ghim được nhưng không xóa được, và quyền quản trị tổ chức không có tác dụng ở đây (`can_delete` trong `src/chat/rooms.py`). Xóa là xóa hẳn, kèm ghim và phản ứng.
 - Trả lời một tin trong cùng phòng. Bản trả lời lưu sẵn tên và 200 ký tự đầu của tin gốc, nên vẫn hiển thị được khi tin gốc bị xóa.
+- Mỗi tin có `author_is_owner` (tác giả là chủ sở hữu tổ chức của phòng) và `author_role` (vai trò cao nhất của tác giả trong tổ chức đó theo `position`, hoặc null khi tác giả là chủ sở hữu hay không giữ vai trò nào). Mọi nơi trả hay phát tin (danh sách, gửi, sửa, ghim, sự kiện realtime) đều có hai trường này, và mỗi lượt đọc chỉ thêm một câu truy vấn chủ sở hữu và một câu gộp vai trò cho cả danh sách.
 - Phản ứng bằng emoji tối đa 16 ký tự. Mỗi người chỉ có một lần cho mỗi emoji trên một tin.
 - Ghim: quản trị viên ghim trong phòng của tổ chức, hai người trong cặp ghim trong tin nhắn riêng.
 - Vị trí đã đọc chỉ tiến lên. Đánh dấu một tin cũ không làm tăng số chưa đọc. Số chưa đọc đếm tin của người khác sau vị trí đó.
@@ -43,6 +45,7 @@ Mỗi phòng có một mã (`room_id`). Có ba loại:
 ## Hộp thư và danh bạ
 
 - `GET /chat/inbox` trả mọi phòng người xem vào được, ở mọi tổ chức đang hoạt động mà người đó là thành viên: phòng chung, kênh chưa lưu trữ, tin nhắn riêng. Mỗi phòng có `kind`, `name`, `topic`, `restricted`, `org` (`id`, `slug`, `name`, `logo_url`), `avatar_url` (logo tổ chức, hoặc ảnh đại diện người kia), `peer_id`, `can_manage`, `unread` và `last_message`.
+- Cùng lượt đó, `orgs` liệt kê các tổ chức đứng sau hộp thư: `id`, `slug`, `name`, `logo_url`, `viewer_is_owner` và `can_create_channels` (người xem giữ `channels.create`). Tổ chức của chính người xem (làm chủ) xếp trước, còn lại theo tên.
 - `last_message` có `preview` (120 ký tự đầu trên một dòng), `attachment_kind` (`image`, `video`, `mixed` hoặc null) và `attachment_count`.
 - Phòng có tin xếp trước, tin mới nhất trên cùng. Phòng chưa có tin xếp sau theo tên.
 - Tin cuối và số chưa đọc của cả danh sách đọc bằng một số câu truy vấn cố định (`DISTINCT ON` theo phòng, một câu đếm gộp).
@@ -83,6 +86,7 @@ Sự kiện không kèm cờ `mine` của từng người xem. Mọi người nh
 | GET | `/organizations/{slug}/chat/channels` | Thành viên |
 | POST | `/organizations/{slug}/chat/channels` | Quản trị viên |
 | POST | `/chat/channels/{id}/archive` | Quản trị viên |
+| GET | `/chat/channels/{id}/members` | Quản trị viên, chỉ kênh giới hạn. Trả `{items: [{user_id, full_name, avatar_url, added_at}]}` theo tên; kênh mở trả 409 `channel_not_restricted` |
 | POST | `/chat/channels/{id}/members` | Quản trị viên, chỉ kênh giới hạn |
 | DELETE | `/chat/channels/{id}/members/{user_id}` | Quản trị viên |
 | GET | `/organizations/{slug}/chat/dms` | Thành viên |

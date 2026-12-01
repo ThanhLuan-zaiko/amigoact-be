@@ -228,7 +228,9 @@ def my_hours(db: Session, user_id: uuid.UUID) -> MyHours:
         .order_by(VolunteerHourLedger.term.desc())
     ).all()
     rows = db.execute(
-        select(VolunteerHourLedger, Activity.title, Organization.name)
+        select(
+            VolunteerHourLedger, Activity.title, Organization.name, Organization.slug
+        )
         .outerjoin(Activity, Activity.id == VolunteerHourLedger.activity_id)
         .outerjoin(Organization, Organization.id == VolunteerHourLedger.org_id)
         .where(*approved)
@@ -251,8 +253,9 @@ def my_hours(db: Session, user_id: uuid.UUID) -> MyHours:
                 activity_id=entry.activity_id,
                 activity_title=title,
                 organization_name=org_name,
+                organization_slug=org_slug,
             )
-            for entry, title, org_name in rows
+            for entry, title, org_name, org_slug in rows
         ],
     )
 

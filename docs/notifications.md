@@ -31,7 +31,7 @@ Thông báo trong ứng dụng luôn được ghi trừ khi người dùng tắt
 | `certificate_issued` | Chứng nhận được cấp, hoặc được hoàn tác thu hồi | Người nhận chứng nhận |
 | `certificate_revoked` | Chứng nhận bị thu hồi | Người nhận chứng nhận, kèm lý do |
 
-Mã loại là cố định. Frontend dịch mã và `data` thành tiếng Việt. Dữ liệu chỉ gồm ID, tên hoạt động, tên tổ chức và các trường riêng của loại đó. Không có email hay số điện thoại.
+Mã loại là cố định. Frontend dịch mã và `data` thành tiếng Việt. Dữ liệu chỉ gồm ID, tên hoạt động, tên và slug tổ chức (`organization_slug` khi thông báo gắn với hoạt động) và các trường riêng của loại đó. Không có email hay số điện thoại.
 
 Tổ chức mở (`join_policy = open`) cho vào ngay nên không gửi `membership_requested`. Người đã bị xóa khỏi tổ chức mở thì phải xin duyệt, nên vẫn có thông báo.
 

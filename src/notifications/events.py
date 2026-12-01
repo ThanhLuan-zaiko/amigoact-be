@@ -75,6 +75,7 @@ def activity_data(db: Session, activity_id: uuid.UUID) -> dict[str, Any]:
         "activity_id": str(activity.id),
         "activity_title": activity.title,
         "organization_name": org.name if org else None,
+        "organization_slug": org.slug if org else None,
     }
 
 

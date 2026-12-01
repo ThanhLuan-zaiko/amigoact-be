@@ -45,7 +45,7 @@ Mỗi tổ chức có nhiều mẫu. Mẫu gồm tên, ảnh nền và vị trí
 
 - `POST /activities/{id}/certificates` trả về `{ "issued": n }`, là số chứng nhận mới được cấp.
 - `GET /activities/{id}/certificates` trả về danh sách cùng `missing_count`, là số người đã tham gia nhưng chưa có chứng nhận. Danh sách không có email hay số điện thoại.
-- `GET /certificates/mine` trả về chứng nhận của chính người gọi, kèm tên hoạt động và tên tổ chức.
+- `GET /certificates/mine` trả về chứng nhận của chính người gọi, kèm tên hoạt động, `organization_name` và `organization_slug` của tổ chức.
 - `GET /certificates/verify/{serial}` chỉ trả về những gì cần để chứng minh: tên người nhận, hoạt động, tổ chức, số giờ, ngày cấp, trạng thái và ngày thu hồi (nếu có). Không trả về lý do thu hồi hay thông tin liên hệ.
 - `GET /certificates/mine` và `GET /certificates/verify/{serial}` có thêm `design`: `{ "background_url": ..., "layout": {...} }` của mẫu đã gắn khi cấp, để giao diện in đúng mẫu. `design` là `null` khi cấp không dùng mẫu. Mẫu bị tắt sau đó vẫn trả về `design`, vì chứng nhận giữ mẫu lúc cấp. `design` không có tên hay ID của mẫu, vì trang xác minh là công khai. Ảnh nền đã công khai từ lúc gắn vào mẫu.
 - `PATCH` nhận `name`, `background_asset_id` (gửi `null` để gỡ ảnh), `layout` và `is_active`. Gửi `null` cho `name`, `layout` hoặc `is_active` thì bị bỏ qua.

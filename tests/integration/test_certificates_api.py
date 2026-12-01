@@ -14,7 +14,8 @@ def test_issue_only_to_people_who_attended(api: ApiContext, bearer: Bearer) -> N
     owner, _ = user(api, bearer, "owner")
     came, came_id = user(api, bearer, "came")
     absent, _ = user(api, bearer, "absent")
-    activity = published(api, owner, make_org(api, owner), hours_awarded="4.5")
+    slug = make_org(api, owner)
+    activity = published(api, owner, slug, hours_awarded="4.5")
     sign_up(api, came, activity["id"])
     sign_up(api, absent, activity["id"])
     session = open_session(api, owner, activity["id"])
@@ -34,6 +35,7 @@ def test_issue_only_to_people_who_attended(api: ApiContext, bearer: Bearer) -> N
     assert after["items"][0]["serial_no"].startswith("AMG-")
     mine = api.client.get("/certificates/mine", headers=came).json()
     assert mine[0]["activity_title"] == activity["title"]
+    assert mine[0]["organization_slug"] == slug
     assert api.client.get("/certificates/mine", headers=absent).json() == []
     types = [
         item["type"]

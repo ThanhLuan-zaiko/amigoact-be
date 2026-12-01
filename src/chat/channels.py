@@ -13,6 +13,7 @@ from src.auth.errors import api_error
 from src.chat.rooms import Room
 from src.chat.rules import OPEN, RESTRICTED
 from src.chat.schemas import ChannelCreate
+from src.models.auth import User
 from src.models.chat import OrgChannelMember, OrgChatChannel
 from src.models.organizations import Organization
 from src.organizations.access import ACTIVE, get_access
@@ -61,6 +62,10 @@ def create_channel(
     if payload.member_ids and payload.visibility != RESTRICTED:
         raise validation_failure({"member_ids": "needs_restricted_channel"})
     member_ids = _active_member_ids(db, org, payload.member_ids)
+    # The creator is always in their restricted channel, even without read access:
+    # nobody creates a room they cannot see.
+    if payload.visibility == RESTRICTED and user_id not in member_ids:
+        member_ids.append(user_id)
     channel = OrgChatChannel(
         channel_id=uuid.uuid7(),
         org_id=org.id,
@@ -116,6 +121,24 @@ def add_members(
             .on_conflict_do_nothing()
         )
     db.commit()
+
+
+def list_members(
+    db: Session, channel_id: uuid.UUID
+) -> list[tuple[uuid.UUID, str, uuid.UUID | None, datetime]]:
+    """The members of a restricted channel by name: id, name, avatar asset, added_at."""
+    rows = db.execute(
+        select(
+            OrgChannelMember.user_id,
+            User.full_name,
+            User.avatar_media_id,
+            OrgChannelMember.added_at,
+        )
+        .join(User, User.id == OrgChannelMember.user_id)
+        .where(OrgChannelMember.channel_id == channel_id)
+        .order_by(User.full_name)
+    ).all()
+    return [(user_id, name, avatar, added) for user_id, name, avatar, added in rows]
 
 
 def remove_member(db: Session, room: Room, user_id: uuid.UUID) -> None:

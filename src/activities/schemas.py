@@ -261,6 +261,7 @@ class MyRegistration(BaseModel):
     start_at: datetime | None
     location: str | None
     organization_name: str
+    organization_slug: str
 
 
 class ActivityRegistration(BaseModel):

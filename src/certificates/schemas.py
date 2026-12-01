@@ -51,6 +51,7 @@ class MyCertificate(BaseModel):
     activity_id: uuid.UUID
     activity_title: str
     organization_name: str
+    organization_slug: str
     # Null when the certificate was issued without a template.
     design: CertificateDesign | None
 

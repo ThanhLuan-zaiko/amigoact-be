@@ -20,6 +20,7 @@ from src.chat.rules import (
     EMOJI_MAX,
     MESSAGE_LIMIT,
 )
+from src.organizations.role_schemas import MemberRoleBadge
 from src.organizations.schemas import StrictRequest
 from src.validation import Uuid7, multi_line, single_line
 
@@ -147,6 +148,10 @@ class MessageResponse(BaseModel):
     room_id: uuid.UUID
     author_id: uuid.UUID
     author_name: str
+    # The author's place in the organization: owner flag, and their highest role.
+    # The role is null for the owner and for members without a role.
+    author_is_owner: bool
+    author_role: MemberRoleBadge | None
     body: str
     attachments: list[AttachmentResponse]
     reply_to: ReplyPreview | None
@@ -177,3 +182,14 @@ class TicketResponse(BaseModel):
 
 class MessageList(BaseModel):
     items: list[MessageResponse]
+
+
+class ChannelMember(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    avatar_url: str | None
+    added_at: datetime
+
+
+class ChannelMemberList(BaseModel):
+    items: list[ChannelMember]

@@ -32,7 +32,8 @@ def verify_email(api: ApiContext, name: str) -> None:
 def test_review_tells_the_volunteer(api: ApiContext, bearer: Bearer) -> None:
     owner, _ = user(api, bearer, "owner")
     volunteer, _ = user(api, bearer, "volunteer")
-    activity = published(api, owner, make_org(api, owner), requires_approval=True)
+    slug = make_org(api, owner)
+    activity = published(api, owner, slug, requires_approval=True)
     registration = sign_up(api, volunteer, activity["id"])
     assert types(api, volunteer) == []
 
@@ -47,6 +48,7 @@ def test_review_tells_the_volunteer(api: ApiContext, bearer: Bearer) -> None:
     assert item["read"] is False
     assert item["data"]["activity_id"] == activity["id"]
     assert item["data"]["activity_title"] == activity["title"]
+    assert item["data"]["organization_slug"] == slug
     assert item["data"]["note"] == "Hen gap ban"
 
 

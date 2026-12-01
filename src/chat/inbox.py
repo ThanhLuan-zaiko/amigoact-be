@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 from src.chat.channels import visible_channels
 from src.chat.crypto import open_text
 from src.chat.dms import list_dms
-from src.chat.inbox_schemas import Contact, InboxOrg, InboxRoom, LastMessage
+from src.chat.inbox_schemas import (
+    Contact,
+    InboxOrg,
+    InboxOrgAccess,
+    InboxRoom,
+    LastMessage,
+)
 from src.chat.rules import (
     CONTACT_LIMIT,
     INBOX_PREVIEW,
@@ -28,7 +34,7 @@ from src.models.auth import User
 from src.models.chat import OrgDmPair, OrgRoomMedia, OrgRoomMessage, OrgRoomRead
 from src.models.organizations import Organization, OrganizationMember
 from src.organizations.access import ACTIVE, get_access
-from src.organizations.permissions import CHANNELS_MANAGE
+from src.organizations.permissions import CHANNELS_CREATE, CHANNELS_MANAGE
 from src.organizations.service import live_organization
 
 MIXED = "mixed"
@@ -51,6 +57,24 @@ def member_orgs(db: Session, user_id: uuid.UUID) -> list[Organization]:
         .order_by(Organization.name)
     )
     return list(db.scalars(query))
+
+
+def inbox_orgs(db: Session, user_id: uuid.UUID) -> list[InboxOrgAccess]:
+    """The organizations behind the inbox: owned ones first, then by name."""
+    entries = []
+    for org in member_orgs(db, user_id):
+        entries.append(
+            InboxOrgAccess(
+                id=org.id,
+                slug=org.slug,
+                name=org.name,
+                logo_url=media_url(org.logo_media_id),
+                viewer_is_owner=org.owner_id == user_id,
+                can_create_channels=get_access(db, org, user_id).has(CHANNELS_CREATE),
+            )
+        )
+    entries.sort(key=lambda entry: not entry.viewer_is_owner)
+    return entries
 
 
 def org_summary(org: Organization) -> InboxOrg:

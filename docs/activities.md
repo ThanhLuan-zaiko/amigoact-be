@@ -29,6 +29,7 @@ Ai đã đăng nhập cũng đăng ký được, không cần là thành viên t
 | ---- | ---- |
 | Còn chỗ, không cần duyệt | `approved` |
 | Còn chỗ, cần duyệt | `pending`, đã giữ chỗ |
+| Còn chỗ, cần duyệt, người đăng ký có quyền `activities.registrations` | `approved` |
 | Hết chỗ | `waitlisted` |
 | Có chỗ trống khi còn người chờ | Người chờ lâu nhất được chuyển lên |
 | Bị từ chối | `rejected`, không đăng ký lại được |
@@ -38,6 +39,7 @@ Ai đã đăng nhập cũng đăng ký được, không cần là thành viên t
 - Đăng ký đóng ở `registration_deadline`, hoặc ở giờ bắt đầu nếu không có hạn. Tự hủy được đến giờ bắt đầu.
 - Chỉ dùng `registrations.status` cho hàng chờ. Bảng `waitlist_entries` chưa dùng, để không có hai nguồn dữ liệu.
 - "Cần duyệt" lưu trong `requirements_json` với khóa `requires_approval`, nên không cần đổi schema.
+- Khi có chỗ trống, việc chuyển từ hàng chờ lên theo cùng quy tắc này: người có quyền `activities.registrations` thành `approved`, người khác thành `pending` nếu hoạt động cần duyệt.
 
 ### Đồng thời
 
@@ -90,7 +92,7 @@ Mỗi lần đổi trạng thái đều thêm một dòng `registration_status_h
 | DELETE | `/registrations/{id}` | Chủ đăng ký |
 | POST | `/registrations/{id}/approve`, `/reject` | Ban quản trị |
 
-Danh sách đăng ký không trả email hay số điện thoại. Tạo hoạt động giới hạn 30 lần mỗi giờ, đăng ký giới hạn 60 lần mỗi giờ cho mỗi người dùng.
+Danh sách đăng ký không trả email hay số điện thoại. Tạo hoạt động giới hạn 30 lần mỗi giờ, đăng ký giới hạn 60 lần mỗi giờ cho mỗi người dùng. Mỗi mục của `/registrations/mine` có `organization_name` và `organization_slug` để liên kết tới hoạt động của tổ chức.
 
 ## Kiểm tra dữ liệu
 

@@ -6,11 +6,15 @@ from typing import Annotated
 from fastapi import APIRouter, Path, status
 
 from src.auth.deps import CurrentPrincipal, Db
+from src.auth.errors import api_error
 from src.chat import channels, dms, room_state
 from src.chat.rooms import load_room
+from src.chat.rules import RESTRICTED
 from src.chat.schemas import (
     ChannelCreate,
     ChannelList,
+    ChannelMember,
+    ChannelMemberList,
     ChannelResponse,
     DmList,
     DmOpen,
@@ -77,6 +81,29 @@ def archive_channel(channel_id: Uuid7, principal: CurrentPrincipal, db: Db) -> N
     room = load_room(db, channel_id, principal.user.id)
     channels.archive_channel(db, room, principal.user.id)
     _rooms_changed(room.org_id)
+
+
+@router.get("/chat/channels/{channel_id}/members")
+def list_channel_members(
+    channel_id: Uuid7, principal: CurrentPrincipal, db: Db
+) -> ChannelMemberList:
+    room = load_room(db, channel_id, principal.user.id)
+    if room.channel is None or not room.is_manager:
+        raise api_error(status.HTTP_403_FORBIDDEN, "organization_forbidden")
+    if room.channel.visibility != RESTRICTED:
+        raise api_error(status.HTTP_409_CONFLICT, "channel_not_restricted")
+    rows = channels.list_members(db, room.room_id)
+    return ChannelMemberList(
+        items=[
+            ChannelMember(
+                user_id=user_id,
+                full_name=name,
+                avatar_url=f"/media/{avatar}/file" if avatar is not None else None,
+                added_at=added_at,
+            )
+            for user_id, name, avatar, added_at in rows
+        ]
+    )
 
 
 @router.post(

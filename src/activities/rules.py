@@ -36,6 +36,10 @@ def requires_approval(requirements: dict[str, Any] | None) -> bool:
     return bool((requirements or {}).get("requires_approval", False))
 
 
+def admission_needs_review(*, requires_approval: bool, can_review: bool) -> bool:
+    return requires_approval and not can_review
+
+
 def initial_status(*, capacity: int | None, taken: int, needs_approval: bool) -> str:
     """A full activity puts the volunteer on the waitlist. No capacity means no limit."""
 

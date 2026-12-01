@@ -42,8 +42,16 @@ class InboxRoom(BaseModel):
     last_message: LastMessage | None
 
 
+class InboxOrgAccess(InboxOrg):
+    viewer_is_owner: bool
+    can_create_channels: bool
+
+
 class InboxList(BaseModel):
     items: list[InboxRoom]
+    # The organizations behind the rooms, owned ones first, so the messenger can
+    # filter by organization and offer channel creation where it is allowed.
+    orgs: list[InboxOrgAccess]
 
 
 class Contact(BaseModel):

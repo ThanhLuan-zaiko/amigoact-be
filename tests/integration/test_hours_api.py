@@ -32,6 +32,7 @@ def test_completing_awards_hours_only_to_attendees(
     mine = api.client.get("/hours/mine", headers=came).json()
     assert mine["total"] == 4.5
     assert mine["entries"][0]["activity_title"] == activity["title"]
+    assert mine["entries"][0]["organization_slug"] == slug
     assert mine["entries"][0]["source"] == "attendance"
     assert mine["by_term"][0]["hours"] == 4.5
     assert api.client.get("/hours/mine", headers=absent).json()["total"] == 0

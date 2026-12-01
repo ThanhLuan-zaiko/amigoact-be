@@ -93,7 +93,13 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
     """Newest activity first. Deleted activities and organizations drop out."""
     now = datetime.now(UTC)
     rows = db.execute(
-        select(Registration, Activity, Organization.name, ActivitySlot.title)
+        select(
+            Registration,
+            Activity,
+            Organization.name,
+            Organization.slug,
+            ActivitySlot.title,
+        )
         .join(Activity, Activity.id == Registration.activity_id)
         .join(Organization, Organization.id == Activity.org_id)
         .outerjoin(ActivitySlot, ActivitySlot.slot_id == Registration.slot_id)
@@ -106,7 +112,7 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
         .order_by(Activity.start_at.desc(), Registration.registration_id)
     ).all()
     items = []
-    for registration, activity, org_name, shift_title in rows:
+    for registration, activity, org_name, org_slug, shift_title in rows:
         attendance = _attendance_state(db, registration.registration_id)
         appeal_status = _latest_appeal_status(db, activity.id, user_id)
         items.append(
@@ -138,6 +144,7 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
                 start_at=activity.start_at,
                 location=activity.location,
                 organization_name=org_name,
+                organization_slug=org_slug,
             )
         )
     return items

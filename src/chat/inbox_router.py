@@ -11,7 +11,10 @@ router = APIRouter(tags=["chat"])
 
 @router.get("/chat/inbox")
 def list_inbox(principal: CurrentPrincipal, db: Db) -> InboxList:
-    return InboxList(items=inbox.inbox(db, principal.user.id))
+    return InboxList(
+        items=inbox.inbox(db, principal.user.id),
+        orgs=inbox.inbox_orgs(db, principal.user.id),
+    )
 
 
 @router.get("/chat/contacts")
