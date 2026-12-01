@@ -1,13 +1,14 @@
 """Routes of the platform administration center."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, status
 
 from src.auth.deps import Client, CurrentPrincipal, Db
 from src.notifications.delivery import deliver_emails
-from src.platform_admin import admins, service
+from src.platform_admin import admins, queries, service
 from src.platform_admin.access import get_platform_access, require_platform_permission
 from src.platform_admin.audit import audit_summary, list_audit_logs
 from src.platform_admin.permissions import (
@@ -21,6 +22,7 @@ from src.platform_admin.permissions import (
 )
 from src.platform_admin.schemas import (
     AdminGrantRequest,
+    AdminRoleRequest,
     AuditLogPage,
     AuditLogSummary,
     NoteRequest,
@@ -58,7 +60,7 @@ def read_access(principal: CurrentPrincipal, db: Db) -> PlatformAccessResponse:
 @router.get("/stats")
 def read_stats(principal: CurrentPrincipal, db: Db) -> PlatformStats:
     require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
-    return service.stats(db)
+    return queries.stats(db)
 
 
 @router.get("/organizations")
@@ -68,12 +70,12 @@ def list_platform_organizations(
     q: Search = None,
     state: Literal["all", "active", "suspended", "deleted"] = "all",
     legal_status: Literal["all", "none", "pending", "verified"] = "all",
-    visibility: Literal["all", "public", "hidden"] = "all",
+    visibility: Literal["all", "public", "hidden", "unlisted"] = "all",
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> PlatformOrganizationPage:
     require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
-    return service.list_organizations(
+    return queries.list_organizations(
         db,
         search=q,
         state=state,
@@ -186,6 +188,18 @@ def grant_admin(
     )
 
 
+@router.patch("/admins/{user_id}")
+def change_admin_role(
+    user_id: Uuid7,
+    payload: AdminRoleRequest,
+    principal: CurrentPrincipal,
+    db: Db,
+    client: Client,
+) -> PlatformAdminResponse:
+    require_platform_permission(db, principal.user, ADMINS_MANAGE)
+    return admins.change_role(db, user_id, payload.role, principal.user, client.ip)
+
+
 @router.delete("/admins/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_admin(
     user_id: Uuid7,
@@ -202,9 +216,11 @@ def read_audit_log_summary(
     principal: CurrentPrincipal,
     db: Db,
     days: Annotated[int, Query(ge=1, le=90)] = 30,
+    org_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
 ) -> AuditLogSummary:
     require_platform_permission(db, principal.user, AUDIT_READ)
-    return audit_summary(db, days=days)
+    return audit_summary(db, days=days, org_id=org_id, actor_id=actor_id)
 
 
 @router.get("/audit-logs")
@@ -214,6 +230,8 @@ def read_audit_logs(
     action: Search = None,
     org_id: uuid.UUID | None = None,
     actor_id: uuid.UUID | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> AuditLogPage:
@@ -223,6 +241,8 @@ def read_audit_logs(
         action=action,
         org_id=org_id,
         actor_id=actor_id,
+        since=since,
+        until=until,
         limit=limit,
         offset=offset,
     )

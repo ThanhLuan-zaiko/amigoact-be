@@ -40,6 +40,7 @@ class PlatformStats(BaseModel):
     verification_pending: int
     organizations_verified: int
     organizations_hidden: int
+    organizations_unlisted: int
     users_total: int
     activities_total: int
     posts_total: int
@@ -84,6 +85,7 @@ class PlatformOrganizationDetail(PlatformOrganizationSummary):
     legal_rep_name: str | None
     legal_rep_position: str | None
     verified_by: uuid.UUID | None
+    verified_by_name: str | None
     open_activity_count: int
     volunteer_hours: float
 
@@ -132,6 +134,8 @@ class AuditLogResponse(BaseModel):
     action: str
     resource_type: str | None
     resource_id: uuid.UUID | None
+    target_name: str | None
+    target_email: str | None
     result: str
     ip: str | None
     metadata: dict | None
@@ -157,5 +161,6 @@ class AuditLogSummary(BaseModel):
     days: int
     total: int
     actors: int
+    action_types: int
     by_action: list[AuditActionCount]
     by_day: list[AuditDayCount]

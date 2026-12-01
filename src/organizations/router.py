@@ -4,9 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
 
-from src.auth.deps import CurrentPrincipal, Db, OptionalPrincipal
+from src.auth.deps import Client, CurrentPrincipal, Db, OptionalPrincipal
 from src.notifications.delivery import deliver_emails
-from src.organizations import deletion, membership, purge, service
+from src.organizations import deletion, membership, purge, service, verification
 from src.organizations.access import require_member, require_owner, require_permission
 from src.organizations.permissions import (
     APPLICATIONS_REVIEW,
@@ -91,11 +91,35 @@ def update_organization(
     payload: OrganizationUpdateRequest,
     principal: CurrentPrincipal,
     db: Db,
+    client: Client,
 ) -> OrganizationDetail:
     user_id = principal.user.id
     org = service.load_organization(db, slug)
     require_permission(db, org, user_id, ORGANIZATION_UPDATE)
+    verification.reset_if_identity_changes(db, org, payload, user_id, client.ip)
     service.update_organization(db, org, payload, user_id)
+    return service.organization_detail(db, org, user_id)
+
+
+@router.post("/{slug}/verification-request")
+def request_verification(
+    slug: Slug, principal: CurrentPrincipal, db: Db, client: Client
+) -> OrganizationDetail:
+    user_id = principal.user.id
+    org = service.load_organization(db, slug)
+    require_permission(db, org, user_id, ORGANIZATION_UPDATE)
+    verification.request_verification(db, org, user_id, client.ip)
+    return service.organization_detail(db, org, user_id)
+
+
+@router.delete("/{slug}/verification-request")
+def withdraw_verification_request(
+    slug: Slug, principal: CurrentPrincipal, db: Db, client: Client
+) -> OrganizationDetail:
+    user_id = principal.user.id
+    org = service.load_organization(db, slug)
+    require_permission(db, org, user_id, ORGANIZATION_UPDATE)
+    verification.withdraw_verification_request(db, org, user_id, client.ip)
     return service.organization_detail(db, org, user_id)
 
 
