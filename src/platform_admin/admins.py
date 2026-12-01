@@ -13,7 +13,7 @@ from src.models.organizations import Role
 from src.models.platform import PlatformUserRole
 from src.platform_admin.access import bootstrap_emails, has_effective_bootstrap_admin
 from src.platform_admin.audit import write_audit
-from src.platform_admin.permissions import ADMIN_ROLE
+from src.platform_admin.permissions import ADMIN_ROLE, ROLE_CODES
 from src.platform_admin.schemas import PlatformAdminResponse
 
 
@@ -55,21 +55,49 @@ def _role(db: Session, code: str) -> Role:
     return role
 
 
-def _active_grant(db: Session, user_id: uuid.UUID) -> PlatformUserRole | None:
+# Serializes every change to platform grants, so two administrators revoking or
+# demoting each other at once cannot both pass the last-administrator guard.
+GRANT_LOCK_KEY = 0x504C4154
+
+
+def _lock_grants(db: Session) -> None:
+    db.execute(select(func.pg_advisory_xact_lock(GRANT_LOCK_KEY)))
+
+
+def _active_grants(
+    db: Session, user_id: uuid.UUID
+) -> list[tuple[PlatformUserRole, str]]:
     now = datetime.now(UTC)
-    return db.scalar(
-        select(PlatformUserRole)
+    rows = db.execute(
+        select(PlatformUserRole, Role.code)
         .join(Role, Role.id == PlatformUserRole.role_id)
         .where(
             PlatformUserRole.user_id == user_id,
             Role.org_id.is_(None),
+            Role.code.in_(ROLE_CODES),
             or_(
                 PlatformUserRole.expires_at.is_(None),
                 PlatformUserRole.expires_at > now,
             ),
         )
-        .limit(1)
-    )
+        .order_by(Role.code)
+    ).all()
+    return [(grant, code) for grant, code in rows]
+
+
+def _guard_last_admin(db: Session, user_id: uuid.UUID) -> None:
+    """Call when the target loses platform_admin. A bootstrap-effective target keeps
+    full access without the grant, so they count as the safety net themselves."""
+    remaining = _count_remaining_admins(db, user_id)
+    if last_admin_revoke_blocked(remaining, has_effective_bootstrap_admin(db)):
+        raise api_error(status.HTTP_409_CONFLICT, "platform_last_admin")
+
+
+def _target(db: Session, user_id: uuid.UUID) -> User:
+    user = db.get(User, user_id)
+    if user is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "platform_admin_not_found")
+    return user
 
 
 def list_admins(db: Session) -> list[PlatformAdminResponse]:
@@ -82,6 +110,7 @@ def list_admins(db: Session) -> list[PlatformAdminResponse]:
         .join(Role, Role.id == PlatformUserRole.role_id)
         .where(
             Role.org_id.is_(None),
+            Role.code.in_(ROLE_CODES),
             or_(
                 PlatformUserRole.expires_at.is_(None),
                 PlatformUserRole.expires_at > now,
@@ -107,7 +136,9 @@ def list_admins(db: Session) -> list[PlatformAdminResponse]:
     configured = bootstrap_emails()
     if configured:
         users = db.scalars(
-            select(User).where(func.lower(User.email).in_(configured))
+            select(User).where(
+                func.lower(User.email).in_(configured), User.status == "active"
+            )
         ).all()
         for user in users:
             if user.email_verified_at is None:
@@ -136,15 +167,16 @@ def grant_admin(
     user = db.scalar(select(User).where(User.email == email))
     if user is None or user.status != "active":
         raise api_error(status.HTTP_404_NOT_FOUND, "user_not_found")
-    if _active_grant(db, user.id) is not None:
-        raise api_error(status.HTTP_409_CONFLICT, "platform_role_already_granted")
+    if user.email_verified_at is None:
+        raise api_error(status.HTTP_409_CONFLICT, "platform_email_unverified")
     role = _role(db, role_code)
+    _lock_grants(db)
+    if _active_grants(db, user.id):
+        raise api_error(status.HTTP_409_CONFLICT, "platform_role_already_granted")
+    granted_at = datetime.now(UTC)
     db.add(
         PlatformUserRole(
-            user_id=user.id,
-            role_id=role.id,
-            granted_by=actor.id,
-            granted_at=datetime.now(UTC),
+            user_id=user.id, role_id=role.id, granted_by=actor.id, granted_at=granted_at
         )
     )
     write_audit(
@@ -163,25 +195,73 @@ def grant_admin(
         full_name=user.full_name,
         roles=[role_code],
         bootstrap=user.email.lower() in bootstrap_emails(),
-        granted_at=datetime.now(UTC),
+        granted_at=granted_at,
+        expires_at=None,
+    )
+
+
+def change_role(
+    db: Session, user_id: uuid.UUID, role_code: str, actor: User, ip: str | None
+) -> PlatformAdminResponse:
+    """Replace every platform grant of the target with one grant of role_code."""
+    if user_id == actor.id:
+        raise api_error(status.HTTP_409_CONFLICT, "platform_cannot_change_self")
+    role = _role(db, role_code)
+    _lock_grants(db)
+    grants = _active_grants(db, user_id)
+    if not grants:
+        raise api_error(status.HTTP_404_NOT_FOUND, "platform_admin_not_found")
+    previous = [code for _grant, code in grants]
+    if previous == [role_code]:
+        raise api_error(status.HTTP_409_CONFLICT, "platform_role_unchanged")
+    if ADMIN_ROLE in previous and role_code != ADMIN_ROLE:
+        _guard_last_admin(db, user_id)
+    target = _target(db, user_id)
+    for grant, _code in grants:
+        db.delete(grant)
+    db.flush()
+    granted_at = datetime.now(UTC)
+    db.add(
+        PlatformUserRole(
+            user_id=user_id, role_id=role.id, granted_by=actor.id, granted_at=granted_at
+        )
+    )
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="platform.admin.role_change",
+        resource_type="user",
+        resource_id=user_id,
+        ip=ip,
+        metadata={"from": previous, "to": role_code, "email": target.email},
+    )
+    db.commit()
+    return PlatformAdminResponse(
+        user_id=user_id,
+        email=target.email,
+        full_name=target.full_name,
+        roles=[role_code],
+        bootstrap=target.email.lower() in bootstrap_emails()
+        and target.email_verified_at is not None,
+        granted_at=granted_at,
         expires_at=None,
     )
 
 
 def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -> None:
+    """Remove every platform grant of the target."""
     if user_id == actor.id:
         raise api_error(status.HTTP_409_CONFLICT, "platform_cannot_revoke_self")
-    grant = _active_grant(db, user_id)
-    if grant is None:
+    _lock_grants(db)
+    grants = _active_grants(db, user_id)
+    if not grants:
         raise api_error(status.HTTP_404_NOT_FOUND, "platform_admin_not_found")
-    role = db.get(Role, grant.role_id)
-    if role and role.code == ADMIN_ROLE:
-        # A bootstrap-effective target keeps full access without the grant, so
-        # they are part of the safety net and this guard does not block.
-        remaining = _count_remaining_admins(db, user_id)
-        if last_admin_revoke_blocked(remaining, has_effective_bootstrap_admin(db)):
-            raise api_error(status.HTTP_409_CONFLICT, "platform_last_admin")
-    db.delete(grant)
+    roles = [code for _grant, code in grants]
+    if ADMIN_ROLE in roles:
+        _guard_last_admin(db, user_id)
+    target = _target(db, user_id)
+    for grant, _code in grants:
+        db.delete(grant)
     write_audit(
         db,
         actor_id=actor.id,
@@ -189,5 +269,6 @@ def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -
         resource_type="user",
         resource_id=user_id,
         ip=ip,
+        metadata={"roles": roles, "email": target.email},
     )
     db.commit()

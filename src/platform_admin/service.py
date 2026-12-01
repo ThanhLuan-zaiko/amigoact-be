@@ -1,31 +1,26 @@
 """Organization moderation and platform totals."""
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.auth.errors import api_error
-from src.models.activities import Activity
 from src.models.auth import User
 from src.models.organizations import Organization, OrganizationMember
-from src.models.posts import OrgPost
 from src.notifications.events import notify, organization_data
 from src.organizations.open_activities import open_activity_count
-from src.organizations.service import _activity_count, _volunteer_hours
+from src.organizations.service import _volunteer_hours
 from src.organizations.signals import lose_membership
-from src.pagination import count_rows
+from src.platform_admin import queries
 from src.platform_admin.audit import write_audit
-from src.platform_admin.schemas import (
-    PlatformOrganizationDetail,
-    PlatformOrganizationPage,
-    PlatformOrganizationSummary,
-    PlatformStats,
-)
+from src.platform_admin.schemas import PlatformOrganizationDetail
 
 ACTIVE = "active"
 
@@ -42,47 +37,12 @@ def require_live(org: Organization) -> None:
         raise api_error(status.HTTP_409_CONFLICT, "organization_deleted")
 
 
-def _member_count(db: Session, org_id: uuid.UUID) -> int:
-    return (
-        db.scalar(
-            select(func.count())
-            .select_from(OrganizationMember)
-            .where(
-                OrganizationMember.org_id == org_id,
-                OrganizationMember.status == ACTIVE,
-            )
-        )
-        or 0
-    )
-
-
-def _summary(
-    db: Session, org: Organization, owner: User | None
-) -> PlatformOrganizationSummary:
-    return PlatformOrganizationSummary(
-        id=org.id,
-        name=org.name,
-        slug=org.slug,
-        org_type=org.org_type,
-        status=org.status,
-        legal_status=org.legal_status,
-        listed_publicly=org.listed_publicly,
-        platform_hidden=org.platform_hidden,
-        owner_id=org.owner_id,
-        owner_name=owner.full_name if owner else "",
-        owner_email=owner.email if owner else "",
-        member_count=_member_count(db, org.id),
-        activity_count=_activity_count(db, org.id),
-        created_at=org.created_at,
-        verified_at=org.verified_at,
-        deleted_at=org.deleted_at,
-    )
-
-
 def detail(db: Session, org: Organization) -> PlatformOrganizationDetail:
     owner = db.get(User, org.owner_id)
+    verifier = db.get(User, org.verified_by) if org.verified_by else None
+    counts = queries.org_counts(db, [org.id])
     return PlatformOrganizationDetail(
-        **_summary(db, org, owner).model_dump(),
+        **queries.summary(org, owner, counts).model_dump(),
         description=org.description,
         join_policy=org.join_policy,
         email=org.email,
@@ -96,97 +56,24 @@ def detail(db: Session, org: Organization) -> PlatformOrganizationDetail:
         legal_rep_name=org.legal_rep_name,
         legal_rep_position=org.legal_rep_position,
         verified_by=org.verified_by,
+        verified_by_name=verifier.full_name if verifier else None,
         open_activity_count=open_activity_count(db, org.id),
         volunteer_hours=_volunteer_hours(db, org.id),
     )
 
 
-def list_organizations(
-    db: Session,
-    *,
-    search: str | None,
-    state: str,
-    legal_status: str,
-    visibility: str,
-    limit: int,
-    offset: int,
-) -> PlatformOrganizationPage:
-    query = select(Organization, User).join(User, User.id == Organization.owner_id)
-    if state == "active":
-        query = query.where(
-            Organization.deleted_at.is_(None), Organization.status == ACTIVE
-        )
-    elif state == "suspended":
-        query = query.where(
-            Organization.deleted_at.is_(None), Organization.status == "suspended"
-        )
-    elif state == "deleted":
-        query = query.where(Organization.deleted_at.is_not(None))
-    if legal_status != "all":
-        query = query.where(Organization.legal_status == legal_status)
-    if visibility == "hidden":
-        query = query.where(
-            Organization.platform_hidden.is_(True)
-            | Organization.listed_publicly.is_(False)
-        )
-    elif visibility == "public":
-        query = query.where(
-            Organization.platform_hidden.is_(False),
-            Organization.listed_publicly.is_(True),
-        )
-    if search:
-        like = f"%{search}%"
-        query = query.where(
-            Organization.name.ilike(like)
-            | Organization.slug.ilike(like)
-            | User.full_name.ilike(like)
-            | User.email.ilike(like)
-        )
-    query = query.order_by(Organization.created_at.desc(), Organization.id)
-    rows = db.execute(query.limit(limit + 1).offset(offset)).all()
-    return PlatformOrganizationPage(
-        items=[_summary(db, org, owner) for org, owner in rows[:limit]],
-        next_offset=offset + limit if len(rows) > limit else None,
-        total=count_rows(db, query),
-    )
-
-
-def stats(db: Session) -> PlatformStats:
-    def count(model: Any, *where: Any) -> int:
-        return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
-
-    return PlatformStats(
-        organizations_total=count(Organization),
-        organizations_active=count(
-            Organization,
-            Organization.deleted_at.is_(None),
-            Organization.status == ACTIVE,
-        ),
-        organizations_suspended=count(
-            Organization,
-            Organization.deleted_at.is_(None),
-            Organization.status == "suspended",
-        ),
-        organizations_deleted=count(Organization, Organization.deleted_at.is_not(None)),
-        verification_pending=count(
-            Organization,
-            Organization.deleted_at.is_(None),
-            Organization.legal_status == "pending",
-        ),
-        organizations_verified=count(
-            Organization,
-            Organization.deleted_at.is_(None),
-            Organization.legal_status == "verified",
-        ),
-        organizations_hidden=count(
-            Organization,
-            Organization.deleted_at.is_(None),
-            Organization.platform_hidden.is_(True),
-        ),
-        users_total=count(User, User.status != "deleted"),
-        activities_total=count(Activity, Activity.deleted_at.is_(None)),
-        posts_total=count(OrgPost, OrgPost.deleted_at.is_(None)),
-    )
+@contextmanager
+def _tax_code_conflict(db: Session) -> Iterator[None]:
+    """Turn the verified tax code constraint into a stable error code."""
+    try:
+        yield
+    except IntegrityError as exc:
+        db.rollback()
+        if "organizations_tax_code_verified_uq" in str(exc.orig):
+            raise api_error(
+                status.HTTP_409_CONFLICT, "tax_code_verified_elsewhere"
+            ) from exc
+        raise
 
 
 def _finish_moderation(
@@ -207,15 +94,8 @@ def _finish_moderation(
         ip=ip,
         metadata=metadata,
     )
-    try:
+    with _tax_code_conflict(db):
         db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        if "organizations_tax_code_verified_uq" in str(exc.orig):
-            raise api_error(
-                status.HTTP_409_CONFLICT, "tax_code_verified_elsewhere"
-            ) from exc
-        raise
     return detail(db, org)
 
 
@@ -239,6 +119,10 @@ def set_verification(
     if target == "verified":
         org.verified_at = datetime.now(UTC)
         org.verified_by = actor.id
+        # notify queries the database, and its autoflush would raise the
+        # constraint outside any handler, so flush here first.
+        with _tax_code_conflict(db):
+            db.flush()
         notify(db, org.owner_id, "organization_verified", organization_data(org))
     else:
         org.verified_at = None

@@ -14,9 +14,14 @@ TICKET = "none: issues a socket ticket"
 PHASE_2 = "pending: phase 2 (activities, registrations, waitlist)"
 PHASE_3 = "pending: phase 3 (posts, comments, attendance)"
 PHASE_4 = "pending: phase 4 (organization profile, certificates, hours)"
+VERIFICATION = (
+    "none: only the owner's settings page and the platform queue show it,"
+    " and both reload on save"
+)
 PLATFORM = (
     "emits: notification.created on the owner user topic; suspension revokes org topics"
 )
+PLATFORM_ADMINS = "none: only the platform admins page shows it, and it reloads"
 MESSAGE = "emits: message.created/updated/deleted on room:<id>"
 NOTIFY_READ = "emits: notification.read/read_all on user:<id>"
 ROOMS = "emits: rooms.changed on org:<id>, or user:<id> for the people it adds"
@@ -94,6 +99,8 @@ ROUTES: dict[tuple[str, str], str] = {
     # Later phases
     ("PATCH", "/organizations/{slug}"): PHASE_4,
     ("DELETE", "/organizations/{slug}"): PHASE_4,
+    ("POST", "/organizations/{slug}/verification-request"): VERIFICATION,
+    ("DELETE", "/organizations/{slug}/verification-request"): VERIFICATION,
     ("DELETE", "/organizations/mine/deleted/{org_id}"): PHASE_4,
     ("POST", "/organizations/mine/deleted/{org_id}/restore"): PHASE_4,
     ("PUT", "/organizations/{slug}/cover"): PHASE_4,
@@ -154,6 +161,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/platform/organizations/{org_id}/unsuspend"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/hide"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/unhide"): PLATFORM,
-    ("POST", "/platform/admins"): PLATFORM,
-    ("DELETE", "/platform/admins/{user_id}"): PLATFORM,
+    ("POST", "/platform/admins"): PLATFORM_ADMINS,
+    ("PATCH", "/platform/admins/{user_id}"): PLATFORM_ADMINS,
+    ("DELETE", "/platform/admins/{user_id}"): PLATFORM_ADMINS,
 }

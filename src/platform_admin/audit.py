@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select, true
 from sqlalchemy.orm import Session
 
 from src.models.auth import User
@@ -48,12 +48,25 @@ def write_audit(
     )
 
 
+def _aware(moment: datetime) -> datetime:
+    """A moment without a zone is read as UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _by_id(db: Session, model: Any, ids: set[uuid.UUID]) -> dict[uuid.UUID, Any]:
+    if not ids:
+        return {}
+    return {row.id: row for row in db.scalars(select(model).where(model.id.in_(ids)))}
+
+
 def list_audit_logs(
     db: Session,
     *,
     action: str | None,
     org_id: uuid.UUID | None,
     actor_id: uuid.UUID | None,
+    since: datetime | None = None,
+    until: datetime | None = None,
     limit: int,
     offset: int,
 ) -> AuditLogPage:
@@ -64,56 +77,53 @@ def list_audit_logs(
         query = query.where(AccessAuditLog.org_id == org_id)
     if actor_id:
         query = query.where(AccessAuditLog.actor_id == actor_id)
+    if since:
+        query = query.where(AccessAuditLog.occurred_at >= _aware(since))
+    if until:
+        query = query.where(AccessAuditLog.occurred_at < _aware(until))
     query = query.order_by(AccessAuditLog.occurred_at.desc(), AccessAuditLog.log_id)
     rows = db.scalars(query.limit(limit + 1).offset(offset)).all()
-    user_ids = {row.actor_id for row in rows if row.actor_id}
-    org_ids = {row.org_id for row in rows if row.org_id}
-    users = (
-        {
-            user.id: user
-            for user in db.scalars(select(User).where(User.id.in_(user_ids))).all()
-        }
-        if user_ids
-        else {}
+    # Grants and revokes act on a person: resolve them like the actor.
+    target_ids = {
+        row.resource_id
+        for row in rows
+        if row.resource_type == "user" and row.resource_id
+    }
+    users = _by_id(
+        db, User, {row.actor_id for row in rows if row.actor_id} | target_ids
     )
-    orgs = (
-        {
-            org.id: org
-            for org in db.scalars(
-                select(Organization).where(Organization.id.in_(org_ids))
-            ).all()
-        }
-        if org_ids
-        else {}
-    )
-    return AuditLogPage(
-        items=[
+    orgs = _by_id(db, Organization, {row.org_id for row in rows if row.org_id})
+    items = []
+    for row in rows[:limit]:
+        actor = users.get(row.actor_id) if row.actor_id else None
+        org = orgs.get(row.org_id) if row.org_id else None
+        target = (
+            users.get(row.resource_id)
+            if row.resource_type == "user" and row.resource_id
+            else None
+        )
+        items.append(
             AuditLogResponse(
                 log_id=row.log_id,
                 occurred_at=row.occurred_at,
                 actor_id=row.actor_id,
-                actor_name=(
-                    users[row.actor_id].full_name if row.actor_id in users else None
-                ),
-                actor_email=(
-                    users[row.actor_id].email if row.actor_id in users else None
-                ),
+                actor_name=actor.full_name if actor else None,
+                actor_email=actor.email if actor else None,
                 org_id=row.org_id,
-                organization_name=(
-                    orgs[row.org_id].name if row.org_id in orgs else None
-                ),
-                organization_slug=(
-                    orgs[row.org_id].slug if row.org_id in orgs else None
-                ),
+                organization_name=org.name if org else None,
+                organization_slug=org.slug if org else None,
                 action=row.action,
                 resource_type=row.resource_type,
                 resource_id=row.resource_id,
+                target_name=target.full_name if target else None,
+                target_email=target.email if target else None,
                 result=row.result,
                 ip=row.ip,
                 metadata=row.metadata_json,
             )
-            for row in rows[:limit]
-        ],
+        )
+    return AuditLogPage(
+        items=items,
         next_offset=offset + limit if len(rows) > limit else None,
         total=count_rows(db, query),
     )
@@ -128,11 +138,22 @@ def day_series(today: date, days: int) -> list[date]:
     return [first + timedelta(days=index) for index in range(days)]
 
 
-def audit_summary(db: Session, *, days: int) -> AuditLogSummary:
-    """Action totals and a per-day series over the last `days` UTC days."""
+def audit_summary(
+    db: Session,
+    *,
+    days: int,
+    org_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
+) -> AuditLogSummary:
+    """Action totals and a per-day series over the last `days` UTC days, narrowed
+    to one organization or one actor when the list on the same page is."""
     window = day_series(datetime.now(UTC).date(), days)
     since = datetime.combine(window[0], time.min, tzinfo=UTC)
-    in_window = AccessAuditLog.occurred_at >= since
+    in_window = and_(
+        AccessAuditLog.occurred_at >= since,
+        AccessAuditLog.org_id == org_id if org_id else true(),
+        AccessAuditLog.actor_id == actor_id if actor_id else true(),
+    )
     day_of = func.date(func.timezone("UTC", AccessAuditLog.occurred_at))
 
     action_rows = db.execute(
@@ -152,6 +173,10 @@ def audit_summary(db: Session, *, days: int) -> AuditLogSummary:
         total=count_rows(db, select(AccessAuditLog).where(in_window)),
         actors=db.scalar(
             select(func.count(func.distinct(AccessAuditLog.actor_id))).where(in_window)
+        )
+        or 0,
+        action_types=db.scalar(
+            select(func.count(func.distinct(AccessAuditLog.action))).where(in_window)
         )
         or 0,
         by_action=[
