@@ -18,6 +18,7 @@ from src.auth.errors import api_error
 from src.media import service as media_service
 from src.models.media import MediaAsset
 from src.models.organizations import Organization, OrganizationMedia
+from src.organizations import signals
 from src.organizations.access import require_permission
 from src.organizations.gallery_items import MAX_GALLERY_ITEMS
 from src.organizations.permissions import ORGANIZATION_UPDATE
@@ -95,6 +96,7 @@ def choose_pictures(
             )
         )
     db.commit()
+    signals.profile_changed(org.id)
 
 
 def keep_in_gallery(

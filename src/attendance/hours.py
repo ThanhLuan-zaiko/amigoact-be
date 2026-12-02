@@ -147,10 +147,13 @@ def award_registration(
     db.flush()
 
 
-def award_for_completion(db: Session, activity: Activity, actor_id: uuid.UUID) -> None:
+def award_for_completion(
+    db: Session, activity: Activity, actor_id: uuid.UUID
+) -> list[uuid.UUID]:
     """Close the sessions and award everyone with confirmed attendance.
 
-    The caller commits, together with the activity's status change.
+    The caller commits, together with the activity's status change. Returns the
+    volunteers who were awarded, for the live signal after the commit.
     """
     if pending_review_count(db, activity.id) > 0:
         raise api_error(status.HTTP_409_CONFLICT, "attendance_pending_review")
@@ -172,6 +175,7 @@ def award_for_completion(db: Session, activity: Activity, actor_id: uuid.UUID) -
     lock_term_totals(db, activity.org_id, [r.student_id for r in registrations])
     for registration in registrations:
         award_registration(db, activity, registration, actor_id)
+    return [registration.student_id for registration in registrations]
 
 
 def adjust_hours(

@@ -11,6 +11,7 @@ from src.activities import (
     registrations,
     service,
     shifts,
+    signals,
 )
 from src.activities.schemas import (
     ActivityCreateRequest,
@@ -28,6 +29,7 @@ from src.activities.schemas import (
 )
 from src.activities.tags import suggest_activity_tags
 from src.attendance import hours
+from src.attendance import signals as attendance_signals
 from src.attendance.sessions import close_all_sessions
 from src.auth.deps import CurrentPrincipal, Db, OptionalPrincipal
 from src.notifications.delivery import deliver_emails
@@ -110,6 +112,7 @@ def create_activity(
     org = load_organization(db, slug)
     require_permission(db, org, user_id, ACTIVITIES_CREATE)
     activity = service.create_activity(db, org.id, user_id, payload)
+    signals.activity_changed(activity.id, org.id)
     return service.activity_detail(db, activity, user_id)
 
 
@@ -137,6 +140,7 @@ def update_activity(
     if "max_participants" in payload.model_fields_set:
         registrations.promote_waitlist(db, activity, None, user_id)
     db.commit()
+    signals.activity_changed(activity.id, activity.org_id)
     return service.activity_detail(db, activity, user_id)
 
 
@@ -144,7 +148,9 @@ def update_activity(
 def delete_activity(activity_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, principal.user.id, ACTIVITIES_DELETE)
+    org_id = activity.org_id  # read before the row is gone
     service.delete_draft(db, activity)
+    signals.activity_changed(activity_id, org_id)
 
 
 @router.post("/activities/{activity_id}/publish")
@@ -155,6 +161,7 @@ def publish_activity(
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, user_id, ACTIVITIES_UPDATE)
     publishing.publish_activity(db, activity)
+    signals.activity_changed(activity.id, activity.org_id)
     return service.activity_detail(db, activity, user_id)
 
 
@@ -166,8 +173,10 @@ def complete_activity(
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, user_id, ACTIVITIES_UPDATE)
     service.require_completable(activity)
-    hours.award_for_completion(db, activity, user_id)
+    awarded = hours.award_for_completion(db, activity, user_id)
     service.complete_activity(db, activity)
+    signals.activity_changed(activity.id, activity.org_id)
+    attendance_signals.hours_changed(activity.org_id, awarded)
     return service.activity_detail(db, activity, user_id)
 
 
@@ -180,6 +189,7 @@ def cancel_activity(
     service.require_activity_manager(db, activity, user_id, ACTIVITIES_UPDATE)
     close_all_sessions(db, activity.id)
     service.cancel_activity(db, activity, user_id)
+    signals.activity_changed(activity.id, activity.org_id)
     return service.activity_detail(db, activity, user_id)
 
 
@@ -192,7 +202,9 @@ def create_shift(
 ) -> ShiftResponse:
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, principal.user.id, ACTIVITIES_UPDATE)
-    return shifts.create_shift(db, activity, payload)
+    shift = shifts.create_shift(db, activity, payload)
+    signals.activity_changed(activity.id, activity.org_id)
+    return shift
 
 
 @router.put("/activities/{activity_id}/shifts/{shift_id}")
@@ -205,7 +217,9 @@ def update_shift(
 ) -> ShiftResponse:
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, principal.user.id, ACTIVITIES_UPDATE)
-    return shifts.update_shift(db, activity, shift_id, payload)
+    shift = shifts.update_shift(db, activity, shift_id, payload)
+    signals.activity_changed(activity.id, activity.org_id)
+    return shift
 
 
 @router.delete(
@@ -221,6 +235,7 @@ def delete_shift(
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, principal.user.id, ACTIVITIES_DELETE)
     shifts.delete_shift(db, activity, shift_id)
+    signals.activity_changed(activity.id, activity.org_id)
 
 
 @router.post(
@@ -233,9 +248,12 @@ def register_for_activity(
     principal: CurrentPrincipal,
     db: Db,
 ) -> RegistrationResult:
-    return registrations.register(
+    result = registrations.register(
         db, activity_id, principal.user.id, payload.shift_id, payload.note
     )
+    org_id = service.load_activity(db, activity_id).org_id
+    signals.activity_changed(activity_id, org_id, [principal.user.id])
+    return result
 
 
 @router.get("/activities/{activity_id}/registrations")
@@ -271,7 +289,9 @@ def cancel_registration(
 ) -> None:
     activity_id = registrations.activity_id_of(db, registration_id)
     activity = service.load_activity(db, activity_id, lock=True)
+    owner = signals.registrant_of(db, registration_id)
     registrations.cancel_registration(db, activity, registration_id, principal.user.id)
+    signals.activity_changed(activity_id, activity.org_id, [owner] if owner else [])
 
 
 @router.post(
@@ -289,9 +309,11 @@ def approve_registration(
     service.require_activity_manager(
         db, activity, principal.user.id, ACTIVITIES_REGISTRATIONS
     )
+    owner = signals.registrant_of(db, registration_id)
     registrations.approve_registration(
         db, registration_id, principal.user.id, payload.note
     )
+    signals.activity_changed(activity_id, activity.org_id, [owner] if owner else [])
 
 
 @router.post(
@@ -309,6 +331,8 @@ def reject_registration(
     service.require_activity_manager(
         db, activity, principal.user.id, ACTIVITIES_REGISTRATIONS
     )
+    owner = signals.registrant_of(db, registration_id)
     registrations.reject_registration(
         db, activity, registration_id, principal.user.id, payload.note
     )
+    signals.activity_changed(activity_id, activity.org_id, [owner] if owner else [])

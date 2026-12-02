@@ -101,7 +101,12 @@ def restore_activity(
     return activity
 
 
-def purge_activity(db: Session, activity_id: uuid.UUID, user_id: uuid.UUID) -> None:
+def purge_activity(
+    db: Session, activity_id: uuid.UUID, user_id: uuid.UUID
+) -> uuid.UUID:
+    """Remove a trashed draft for good. Returns its organization, for live events."""
     activity = _load_trashed(db, activity_id, user_id, may_purge)
+    org_id = activity.org_id
     db.delete(activity)
     db.commit()
+    return org_id

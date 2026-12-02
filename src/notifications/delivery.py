@@ -13,6 +13,7 @@ SUBJECTS = {
     "membership_requested": "Someone asked to join your organization",
     "membership_approved": "Your membership request was approved",
     "membership_rejected": "Your membership request was not approved",
+    "member_joined": "A new member joined your organization",
     "member_left": "A member left your organization",
     "membership_removed": "You were removed from an organization",
     "hours_awarded": "Your volunteer hours were recorded",

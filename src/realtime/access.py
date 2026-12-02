@@ -14,6 +14,7 @@ from src.models.organizations import Organization
 from src.organizations.access import get_access
 from src.organizations.service import live_organization
 from src.realtime.names import (
+    ACTIVITY,
     ORG,
     PLATFORM,
     PLATFORM_ID,
@@ -46,6 +47,20 @@ def _can_read_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
     return True
 
 
+def _can_read_activity(db: Session, activity_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """The same rule as GET /activities/{id}: live activities, drafts for managers."""
+    # Imported here: activities import realtime, so a top-level import would cycle.
+    from fastapi import HTTPException
+
+    from src.activities.service import can_view_activity, load_activity
+
+    try:
+        activity = load_activity(db, activity_id)
+    except HTTPException:
+        return False
+    return can_view_activity(db, activity, user_id)
+
+
 def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
     parsed = parse_topic(topic)
     if parsed is None:
@@ -59,6 +74,8 @@ def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
         return target == PLATFORM_ID and _has_platform_access(db, user_id)
     if kind == POST:
         return _can_read_post(db, target, user_id)
+    if kind == ACTIVITY:
+        return _can_read_activity(db, target, user_id)
     org = db.scalar(
         select(Organization).where(Organization.id == target, *live_organization())
     )

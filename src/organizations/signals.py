@@ -10,9 +10,16 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from src.chat.rules import RESTRICTED
+from src.models.activities import Activity
 from src.models.chat import OrgChannelMember, OrgChatChannel, OrgDmPair
 from src.realtime import bus
-from src.realtime.names import managers_topic, org_topic, room_topic, user_topic
+from src.realtime.names import (
+    activity_topic,
+    managers_topic,
+    org_topic,
+    room_topic,
+    user_topic,
+)
 
 
 def members_changed(db: Session, org_id: uuid.UUID) -> None:
@@ -69,7 +76,15 @@ def manager_topics(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> list[s
             OrgChatChannel.channel_id.not_in(joined),
         )
     )
-    return [managers_topic(org_id), *(room_topic(room) for room in restricted)]
+    # Drafts are readable only by managers, so their live topics go too.
+    drafts = db.scalars(
+        select(Activity.id).where(Activity.org_id == org_id, Activity.status == "draft")
+    )
+    return [
+        managers_topic(org_id),
+        *(room_topic(room) for room in restricted),
+        *(activity_topic(draft) for draft in drafts),
+    ]
 
 
 def lose_membership(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> None:
@@ -84,3 +99,18 @@ def lose_manager_role(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> Non
 def roles_changed(db: Session, org_id: uuid.UUID) -> None:
     """A role was created, edited, moved, or deleted, so open role pages reload."""
     bus.emit(db, org_topic(org_id), {"type": "roles.changed", "org_id": str(org_id)})
+
+
+def profile_changed(org_id: uuid.UUID) -> None:
+    """Name, pictures, gallery, or status changed. Runs after the commit.
+
+    Open organization pages reload; a deleted organization then shows as gone.
+    """
+    bus.publish(
+        org_topic(org_id), {"type": "organization.changed", "org_id": str(org_id)}
+    )
+
+
+def owned_changed(owner_id: uuid.UUID) -> None:
+    """The owner's lists of organizations and deleted ones reload. After the commit."""
+    bus.publish(user_topic(owner_id), {"type": "organizations.changed"})

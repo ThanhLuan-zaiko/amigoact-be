@@ -15,6 +15,7 @@ from src.media.focus import Focus, focus_of
 from src.media.video_info import VideoInfo, video_info_of
 from src.models.media import MediaAsset
 from src.models.organizations import Organization, OrganizationMedia
+from src.organizations import signals
 from src.organizations.access import require_permission
 from src.organizations.gallery_items import MAX_GALLERY_ITEMS
 from src.organizations.permissions import ORGANIZATION_UPDATE
@@ -102,6 +103,7 @@ def add_to_gallery(
     org = load_organization(db, slug)
     require_permission(db, org, principal.user.id, ORGANIZATION_UPDATE)
     add_item(db, org, payload.asset_id, principal.user.id)
+    signals.profile_changed(org.id)
     return list_items(db, org.id)
 
 
@@ -116,3 +118,4 @@ def remove_from_gallery(
         raise api_error(status.HTTP_404_NOT_FOUND, "media_not_found")
     db.delete(item)
     db.commit()
+    signals.profile_changed(org.id)

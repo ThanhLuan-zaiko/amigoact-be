@@ -47,7 +47,7 @@ def test_outsiders_cannot_listen_to_a_members_only_post(
     assert answer == {"op": "error", "code": "topic_not_found"}
 
 
-def test_unhiding_tells_open_pages_nothing(api: ApiContext, bearer: Bearer) -> None:
+def test_unhiding_sends_no_moderation_notice(api: ApiContext, bearer: Bearer) -> None:
     owner, member, _, slug = people(api, bearer)
     post_id = post(api, owner, slug).json()["id"]
     api.client.post(f"/posts/{post_id}/hide", headers=owner, json=REASON)
@@ -60,4 +60,6 @@ def test_unhiding_tells_open_pages_nothing(api: ApiContext, bearer: Bearer) -> N
         api.client.post(f"/posts/{post_id}/unhide", headers=owner)
         frames = frames_until_pong(ws)
 
-    assert frames == []
+    # Open pages only reload (rollout phase 3); no hidden or deleted notice goes out.
+    assert [frame["type"] for frame in frames] == ["post.changed"]
+    assert frames[0]["post_id"] == post_id

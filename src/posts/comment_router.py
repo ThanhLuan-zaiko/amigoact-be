@@ -10,7 +10,7 @@ from src.auth.errors import api_error
 from src.models.auth import User
 from src.models.organizations import Organization
 from src.models.posts import OrgPost, PostComment
-from src.posts import comment_likes, comments
+from src.posts import comment_likes, comments, signals
 from src.posts.schemas import (
     CommentCreate,
     CommentPage,
@@ -94,6 +94,7 @@ def add_comment(
         payload.body,
         payload.parent_id,
     )
+    signals.comments_changed(post.post_id)
     return _one(db, post, comment, principal.user.full_name, principal.user.id)
 
 
@@ -103,6 +104,7 @@ def edit_comment(
 ) -> CommentResponse:
     comment, post, org = _load_comment(db, comment_id, principal.user.id)
     comment = comments.edit_comment(db, comment, org, principal.user.id, payload.body)
+    signals.comments_changed(post.post_id)
     return _one(db, post, comment, principal.user.full_name, principal.user.id)
 
 
@@ -110,18 +112,21 @@ def edit_comment(
 def like_comment(comment_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
     comment, post, _org = _load_comment(db, comment_id, principal.user.id)
     comment_likes.like_comment(db, post, comment, principal.user.id)
+    signals.comments_changed(post.post_id)
 
 
 @router.delete("/comments/{comment_id}/like", status_code=status.HTTP_204_NO_CONTENT)
 def unlike_comment(comment_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
-    comment, _post, _org = _load_comment(db, comment_id, principal.user.id)
+    comment, post, _org = _load_comment(db, comment_id, principal.user.id)
     comment_likes.unlike_comment(db, comment, principal.user.id)
+    signals.comments_changed(post.post_id)
 
 
 @router.delete("/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_comment(comment_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
-    comment, _post, org = _load_comment(db, comment_id, principal.user.id)
+    comment, post, org = _load_comment(db, comment_id, principal.user.id)
     comments.delete_comment(db, comment, org, principal.user.id)
+    signals.comments_changed(post.post_id)
 
 
 @router.post("/comments/{comment_id}/restore")
@@ -130,6 +135,7 @@ def restore_comment(
 ) -> CommentResponse:
     comment, post, org = _load_comment(db, comment_id, principal.user.id)
     comment = comments.restore_comment(db, comment, org, principal.user.id)
+    signals.comments_changed(post.post_id)
     author = db.get(User, comment.author_id)
     name = author.full_name if author else ""
     return _one(db, post, comment, name, principal.user.id)

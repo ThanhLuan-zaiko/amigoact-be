@@ -11,9 +11,48 @@ Each value starts with one of:
 ACCOUNT = "none: only the person's own pages show it, and they reload on save"
 AUTH = "none: sign-in state lives in cookies; sockets end with their ticket"
 TICKET = "none: issues a socket ticket"
-PHASE_2 = "pending: phase 2 (activities, registrations, waitlist)"
-PHASE_3 = "pending: phase 3 (posts, comments, attendance)"
-PHASE_4 = "pending: phase 4 (organization profile, certificates, hours)"
+ACTIVITY = (
+    "emits: activity.changed on activity:<id>, activities.changed on org:<id>"
+    " (after the commit)"
+)
+ACTIVITY_COMPLETE = (
+    "emits: activity.changed on activity:<id>, activities.changed on org:<id>,"
+    " hours.changed on org-managers:<id> and each awarded volunteer's user topic"
+    " (after the commit)"
+)
+REGISTRATION = (
+    "emits: activity.changed on activity:<id>, activities.changed on org:<id>,"
+    " registrations.changed on the registrant's user topic (after the commit)"
+)
+POST_CHANGE = (
+    "emits: post.changed on post:<id>, posts.changed on org:<id> (after the commit)"
+)
+POST_LIST = "emits: posts.changed on org:<id> (after the commit)"
+COMMENTS = "emits: comments.changed on post:<id> (after the commit)"
+ATTENDANCE = (
+    "emits: attendance.changed on activity:<id>, registrations.changed on the"
+    " volunteer's user topic (after the commit)"
+)
+ATTENDANCE_HOURS = (
+    "emits: attendance.changed on activity:<id>, registrations.changed and"
+    " hours.changed on the volunteer's user topic, hours.changed on"
+    " org-managers:<id> (after the commit)"
+)
+HOURS = (
+    "emits: hours.changed on org-managers:<id> and the person's user topic"
+    " (after the commit)"
+)
+ORG_PROFILE = "emits: organization.changed on org:<id> (after the commit)"
+ORG_DELETE = (
+    "emits: organization.changed on org:<id>, organizations.changed on the"
+    " owner's user topic (after the commit)"
+)
+OWNED = "emits: organizations.changed on the owner's user topic (after the commit)"
+CERTIFICATES = (
+    "emits: certificates.changed on org-managers:<id>, activity:<id>, and the"
+    " recipient's user topic (after the commit)"
+)
+TEMPLATES = "emits: certificates.changed on org-managers:<id> (after the commit)"
 VERIFICATION = "emits: platform.changed on platform:<nil uuid> (the review queue)"
 PLATFORM = (
     "emits: notification.created on the owner user topic, platform.changed on"
@@ -34,7 +73,8 @@ PLATFORM_USERS = (
 )
 POST_GONE = (
     "emits: post.hidden or post.deleted with the reason on post:<id>, to everyone"
-    " but the moderator (an author deleting their own post sends nothing)"
+    " but the moderator, and posts.changed on org:<id>; an author deleting"
+    " their own post sends only posts.changed"
 )
 MESSAGE = "emits: message.created/updated/deleted on room:<id>"
 NOTIFY_READ = "emits: notification.read/read_all on user:<id>"
@@ -117,65 +157,65 @@ ROUTES: dict[tuple[str, str], str] = {
     ("DELETE", "/organizations/{slug}/members/{user_id}"): REMOVE,
     ("POST", "/organizations"): "none: a new organization has nobody watching yet",
     # Later phases
-    ("PATCH", "/organizations/{slug}"): PHASE_4,
-    ("DELETE", "/organizations/{slug}"): PHASE_4,
+    ("PATCH", "/organizations/{slug}"): ORG_PROFILE,
+    ("DELETE", "/organizations/{slug}"): ORG_DELETE,
     ("POST", "/organizations/{slug}/verification-request"): VERIFICATION,
     ("DELETE", "/organizations/{slug}/verification-request"): VERIFICATION,
-    ("DELETE", "/organizations/mine/deleted/{org_id}"): PHASE_4,
-    ("POST", "/organizations/mine/deleted/{org_id}/restore"): PHASE_4,
-    ("PUT", "/organizations/{slug}/cover"): PHASE_4,
-    ("PUT", "/organizations/{slug}/logo"): PHASE_4,
-    ("PUT", "/organizations/{slug}/pictures"): PHASE_4,
-    ("POST", "/organizations/{slug}/gallery"): PHASE_4,
-    ("DELETE", "/organizations/{slug}/gallery/{asset_id}"): PHASE_4,
-    ("PUT", "/organizations/{slug}/hour-rule"): PHASE_4,
-    ("POST", "/organizations/{slug}/certificate-templates"): PHASE_4,
-    ("PATCH", "/certificate-templates/{template_id}"): PHASE_4,
-    ("POST", "/certificates/{certificate_id}/reinstate"): PHASE_4,
-    ("POST", "/certificates/{certificate_id}/revoke"): PHASE_4,
-    ("POST", "/activities/{activity_id}/certificates"): PHASE_4,
-    ("POST", "/activities/{activity_id}/hour-adjustments"): PHASE_4,
-    ("POST", "/organizations/{slug}/activities"): PHASE_2,
-    ("PATCH", "/activities/{activity_id}"): PHASE_2,
-    ("DELETE", "/activities/{activity_id}"): PHASE_2,
-    ("POST", "/activities/{activity_id}/cancel"): PHASE_2,
-    ("POST", "/activities/{activity_id}/complete"): PHASE_2,
-    ("PUT", "/activities/{activity_id}/cover"): PHASE_2,
-    ("POST", "/activities/{activity_id}/publish"): PHASE_2,
-    ("DELETE", "/activities/{activity_id}/purge"): PHASE_2,
-    ("POST", "/activities/{activity_id}/restore"): PHASE_2,
-    ("POST", "/activities/{activity_id}/registrations"): PHASE_2,
-    ("POST", "/activities/{activity_id}/shifts"): PHASE_2,
-    ("PUT", "/activities/{activity_id}/shifts/{shift_id}"): PHASE_2,
-    ("DELETE", "/activities/{activity_id}/shifts/{shift_id}"): PHASE_2,
-    ("DELETE", "/registrations/{registration_id}"): PHASE_2,
-    ("POST", "/registrations/{registration_id}/approve"): PHASE_2,
-    ("POST", "/registrations/{registration_id}/reject"): PHASE_2,
-    ("POST", "/activities/{activity_id}/attendance-sessions"): PHASE_3,
-    ("POST", "/attendance-sessions/{session_id}/close"): PHASE_3,
-    ("POST", "/attendance-sessions/{session_id}/records"): PHASE_3,
-    ("POST", "/attendance/check-in"): PHASE_3,
-    ("DELETE", "/attendance-records/{record_id}"): PHASE_3,
-    ("POST", "/attendance-records/{record_id}/verify"): PHASE_3,
-    ("POST", "/registrations/{registration_id}/appeals"): PHASE_3,
-    ("POST", "/appeals/{appeal_id}/approve"): PHASE_3,
-    ("POST", "/appeals/{appeal_id}/reject"): PHASE_3,
-    ("POST", "/organizations/{slug}/posts"): PHASE_3,
-    ("PATCH", "/posts/{post_id}"): PHASE_3,
+    ("DELETE", "/organizations/mine/deleted/{org_id}"): OWNED,
+    ("POST", "/organizations/mine/deleted/{org_id}/restore"): OWNED,
+    ("PUT", "/organizations/{slug}/cover"): ORG_PROFILE,
+    ("PUT", "/organizations/{slug}/logo"): ORG_PROFILE,
+    ("PUT", "/organizations/{slug}/pictures"): ORG_PROFILE,
+    ("POST", "/organizations/{slug}/gallery"): ORG_PROFILE,
+    ("DELETE", "/organizations/{slug}/gallery/{asset_id}"): ORG_PROFILE,
+    ("PUT", "/organizations/{slug}/hour-rule"): HOURS,
+    ("POST", "/organizations/{slug}/certificate-templates"): TEMPLATES,
+    ("PATCH", "/certificate-templates/{template_id}"): TEMPLATES,
+    ("POST", "/certificates/{certificate_id}/reinstate"): CERTIFICATES,
+    ("POST", "/certificates/{certificate_id}/revoke"): CERTIFICATES,
+    ("POST", "/activities/{activity_id}/certificates"): CERTIFICATES,
+    ("POST", "/activities/{activity_id}/hour-adjustments"): HOURS,
+    ("POST", "/organizations/{slug}/activities"): ACTIVITY,
+    ("PATCH", "/activities/{activity_id}"): ACTIVITY,
+    ("DELETE", "/activities/{activity_id}"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/cancel"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/complete"): ACTIVITY_COMPLETE,
+    ("PUT", "/activities/{activity_id}/cover"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/publish"): ACTIVITY,
+    ("DELETE", "/activities/{activity_id}/purge"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/restore"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/registrations"): REGISTRATION,
+    ("POST", "/activities/{activity_id}/shifts"): ACTIVITY,
+    ("PUT", "/activities/{activity_id}/shifts/{shift_id}"): ACTIVITY,
+    ("DELETE", "/activities/{activity_id}/shifts/{shift_id}"): ACTIVITY,
+    ("DELETE", "/registrations/{registration_id}"): REGISTRATION,
+    ("POST", "/registrations/{registration_id}/approve"): REGISTRATION,
+    ("POST", "/registrations/{registration_id}/reject"): REGISTRATION,
+    ("POST", "/activities/{activity_id}/attendance-sessions"): ATTENDANCE,
+    ("POST", "/attendance-sessions/{session_id}/close"): ATTENDANCE,
+    ("POST", "/attendance-sessions/{session_id}/records"): ATTENDANCE,
+    ("POST", "/attendance/check-in"): ATTENDANCE,
+    ("DELETE", "/attendance-records/{record_id}"): ATTENDANCE_HOURS,
+    ("POST", "/attendance-records/{record_id}/verify"): ATTENDANCE_HOURS,
+    ("POST", "/registrations/{registration_id}/appeals"): ATTENDANCE,
+    ("POST", "/appeals/{appeal_id}/approve"): ATTENDANCE_HOURS,
+    ("POST", "/appeals/{appeal_id}/reject"): ATTENDANCE,
+    ("POST", "/organizations/{slug}/posts"): POST_CHANGE,
+    ("PATCH", "/posts/{post_id}"): POST_CHANGE,
     ("DELETE", "/posts/{post_id}"): POST_GONE,
-    ("POST", "/posts/{post_id}/comments"): PHASE_3,
+    ("POST", "/posts/{post_id}/comments"): COMMENTS,
     ("POST", "/posts/{post_id}/hide"): POST_GONE,
-    ("POST", "/posts/{post_id}/unhide"): PHASE_3,
-    ("POST", "/posts/{post_id}/pin"): PHASE_3,
-    ("POST", "/posts/{post_id}/unpin"): PHASE_3,
-    ("POST", "/posts/{post_id}/publish"): PHASE_3,
-    ("DELETE", "/posts/{post_id}/purge"): PHASE_3,
-    ("POST", "/posts/{post_id}/restore"): PHASE_3,
-    ("PATCH", "/comments/{comment_id}"): PHASE_3,
-    ("DELETE", "/comments/{comment_id}"): PHASE_3,
-    ("POST", "/comments/{comment_id}/restore"): PHASE_3,
-    ("PUT", "/comments/{comment_id}/like"): PHASE_3,
-    ("DELETE", "/comments/{comment_id}/like"): PHASE_3,
+    ("POST", "/posts/{post_id}/unhide"): POST_CHANGE,
+    ("POST", "/posts/{post_id}/pin"): POST_CHANGE,
+    ("POST", "/posts/{post_id}/unpin"): POST_CHANGE,
+    ("POST", "/posts/{post_id}/publish"): POST_CHANGE,
+    ("DELETE", "/posts/{post_id}/purge"): POST_LIST,
+    ("POST", "/posts/{post_id}/restore"): POST_CHANGE,
+    ("PATCH", "/comments/{comment_id}"): COMMENTS,
+    ("DELETE", "/comments/{comment_id}"): COMMENTS,
+    ("POST", "/comments/{comment_id}/restore"): COMMENTS,
+    ("PUT", "/comments/{comment_id}/like"): COMMENTS,
+    ("DELETE", "/comments/{comment_id}/like"): COMMENTS,
     ("PATCH", "/platform/organizations/{org_id}/verification"): PLATFORM,
     ("POST", "/platform/organizations/bulk"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/suspend"): PLATFORM,

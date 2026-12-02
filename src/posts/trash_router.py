@@ -7,7 +7,7 @@ from fastapi import APIRouter, Path, Query, status
 from src.auth.deps import CurrentPrincipal, Db
 from src.organizations.access import get_access
 from src.organizations.service import load_organization
-from src.posts import trash
+from src.posts import signals, trash
 from src.posts.rules import may_purge, purge_at
 from src.posts.schemas import PostResponse, TrashPage, TrashPost
 from src.posts.views import to_responses
@@ -51,9 +51,11 @@ def post_trash(
 @router.post("/posts/{post_id}/restore")
 def restore_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> PostResponse:
     post = trash.restore_post(db, post_id, principal.user.id)
+    signals.post_changed(post.post_id, post.org_id)
     return to_responses(db, [post], principal.user.id)[0]
 
 
 @router.delete("/posts/{post_id}/purge", status_code=status.HTTP_204_NO_CONTENT)
 def purge_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
-    trash.purge_post(db, post_id, principal.user.id)
+    org_id = trash.purge_post(db, post_id, principal.user.id)
+    signals.posts_listed(org_id)

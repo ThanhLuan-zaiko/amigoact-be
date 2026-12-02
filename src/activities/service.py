@@ -95,12 +95,23 @@ def _can_manage(db: Session, activity: Activity, user_id: uuid.UUID | None) -> b
     return get_access(db, org, user_id).has_any("activities")
 
 
+def visible_to(activity: Activity, *, can_manage: bool) -> bool:
+    return activity.status != DRAFT or can_manage
+
+
+def can_view_activity(
+    db: Session, activity: Activity, user_id: uuid.UUID | None
+) -> bool:
+    """Who may read the activity page, and so listen to its live topic."""
+    return visible_to(activity, can_manage=_can_manage(db, activity, user_id))
+
+
 def activity_detail(
     db: Session, activity: Activity, user_id: uuid.UUID | None
 ) -> ActivityDetail:
     """Drafts stay hidden from everyone except the organization's managers."""
     can_manage = _can_manage(db, activity, user_id)
-    if activity.status == DRAFT and not can_manage:
+    if not visible_to(activity, can_manage=can_manage):
         raise api_error(status.HTTP_404_NOT_FOUND, "activity_not_found")
     now = datetime.now(UTC)
     summary = to_summary(

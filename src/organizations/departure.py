@@ -1,6 +1,7 @@
 """What happens around a member who leaves or is removed, besides the row change."""
 
 import uuid
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -33,6 +34,19 @@ def member_gone(
         data = {**organization_data(org), "reason": reason or ""}
         notify(db, user_id, "membership_removed", data)
         return
+    tell_member_managers(db, org, user_id, "member_left")
+
+
+def tell_member_managers(
+    db: Session,
+    org: Organization,
+    user_id: uuid.UUID,
+    kind: Literal["member_left", "member_joined"],
+) -> None:
+    """The owner and the people who manage members hear that someone came or went.
+
+    The person themself is never told about their own move.
+    """
     member = db.get(User, user_id)
     data = {
         **organization_data(org),
@@ -42,4 +56,4 @@ def member_gone(
     }
     managers = {org.owner_id, *staff_user_ids(db, org.id, MEMBERS_REMOVE)} - {user_id}
     for manager_id in sorted(managers):
-        notify(db, manager_id, "member_left", data)
+        notify(db, manager_id, kind, data)

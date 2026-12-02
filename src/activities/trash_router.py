@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, status
 
-from src.activities import service, trash
+from src.activities import service, signals, trash
 from src.activities.schemas import ActivityDetail, ActivityTrashItem, ActivityTrashPage
 from src.activities.trash_rules import may_purge, purge_at
 from src.auth.deps import CurrentPrincipal, Db
@@ -50,6 +50,7 @@ def restore_activity(
     activity_id: Uuid7, principal: CurrentPrincipal, db: Db
 ) -> ActivityDetail:
     activity = trash.restore_activity(db, activity_id, principal.user.id)
+    signals.activity_changed(activity.id, activity.org_id)
     return service.activity_detail(db, activity, principal.user.id)
 
 
@@ -57,4 +58,5 @@ def restore_activity(
     "/activities/{activity_id}/purge", status_code=status.HTTP_204_NO_CONTENT
 )
 def purge_activity(activity_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
-    trash.purge_activity(db, activity_id, principal.user.id)
+    org_id = trash.purge_activity(db, activity_id, principal.user.id)
+    signals.activity_changed(activity_id, org_id)

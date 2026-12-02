@@ -23,6 +23,7 @@ Thông báo trong ứng dụng luôn được ghi trừ khi người dùng tắt
 | `membership_requested` | Có người xin vào tổ chức cần duyệt | Chủ tổ chức và mọi quản trị viên. `data` có `organization_id`, `applicant_id`, `applicant_name`, `message` (lý do, có thể `null`). Bị xóa khi người đó rút yêu cầu |
 | `membership_approved` | Yêu cầu vào tổ chức được duyệt | Người xin vào |
 | `membership_rejected` | Yêu cầu vào tổ chức bị từ chối | Người xin vào |
+| `member_joined` | Có người vào tổ chức mở | Chủ tổ chức và mọi quản trị viên, trừ chính người vào. `data` giống `member_left` |
 | `member_left` | Một thành viên tự rời tổ chức | Chủ tổ chức và mọi quản trị viên, trừ chính người rời. `data` có `organization_id`, `member_id`, `member_name` |
 | `membership_removed` | Ban quản trị xóa một thành viên | Người bị xóa |
 | `hours_awarded` | Giờ được ghi khi kết thúc hoạt động | Tình nguyện viên, kèm số giờ |
@@ -34,7 +35,7 @@ Thông báo trong ứng dụng luôn được ghi trừ khi người dùng tắt
 
 Mã loại là cố định. Frontend dịch mã và `data` thành tiếng Việt. Dữ liệu chỉ gồm ID, tên hoạt động, tên và slug tổ chức (`organization_slug` khi thông báo gắn với hoạt động) và các trường riêng của loại đó. Không có email hay số điện thoại.
 
-Tổ chức mở (`join_policy = open`) cho vào ngay nên không gửi `membership_requested`. Người đã bị xóa khỏi tổ chức mở thì phải xin duyệt, nên vẫn có thông báo.
+Tổ chức mở (`join_policy = open`) cho vào ngay nên không gửi `membership_requested` mà gửi `member_joined`. Người đã bị xóa khỏi tổ chức mở thì phải xin duyệt, nên vẫn có thông báo.
 
 ## Tùy chọn
 

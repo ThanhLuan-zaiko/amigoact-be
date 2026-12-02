@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Path, Response, status
 from src.activities import service as activity_service
 from src.auth.deps import Client, CurrentPrincipal, Db
 from src.auth.rate_limit import enforce_rate_limit
-from src.certificates import pdf, service, templates
+from src.certificates import pdf, service, signals, templates
 from src.certificates.schemas import (
     ActivityCertificates,
     IssueRequest,
@@ -50,7 +50,9 @@ def issue_certificates(
     if payload is not None and payload.template_id is not None:
         template = templates.usable_template(db, activity.org_id, payload.template_id)
         template_id = template.template_id
-    return service.issue_certificates(db, activity, principal.user.id, template_id)
+    result = service.issue_certificates(db, activity, principal.user.id, template_id)
+    signals.certificates_changed(activity.org_id, activity.id)
+    return result
 
 
 @router.get("/activities/{activity_id}/certificates")
@@ -108,7 +110,9 @@ def revoke_certificate(
     activity_service.require_activity_manager(
         db, activity, principal.user.id, CERTIFICATES_ISSUE
     )
+    recipient = certificate.student_id
     service.revoke_certificate(db, certificate, principal.user.id, payload.reason)
+    signals.certificates_changed(activity.org_id, activity.id, recipient)
 
 
 @router.post(
@@ -123,4 +127,6 @@ def reinstate_certificate(
     activity_service.require_activity_manager(
         db, activity, principal.user.id, CERTIFICATES_ISSUE
     )
+    recipient = certificate.student_id
     service.reinstate_certificate(db, certificate)
+    signals.certificates_changed(activity.org_id, activity.id, recipient)

@@ -118,3 +118,33 @@ def test_leaving_as_a_member_keeps_old_notices(api: ApiContext, bearer: Bearer) 
     # The request stays in the inbox; leaving adds its own notice.
     items = api.client.get("/notifications", headers=owner).json()["items"]
     assert [item["type"] for item in items] == ["member_left", "membership_requested"]
+
+
+def test_plain_members_and_muted_owners_do_not_hear_joins(
+    api: ApiContext, bearer: Bearer
+) -> None:
+    owner, _ = user(api, bearer, "owner")
+    member, _ = user(api, bearer, "member")
+    joiner, _ = user(api, bearer, "joiner")
+    slug = make_org(api, owner)
+    api.client.patch(
+        f"/organizations/{slug}", headers=owner, json={"join_policy": "open"}
+    )
+    apply(api, slug, member, None)
+    muted = api.client.put(
+        "/notifications/preferences",
+        headers=owner,
+        json={"inapp": True, "email": False, "muted_types": ["member_joined"]},
+    )
+    assert muted.status_code == 200, muted.text
+
+    with api.client.websocket_connect(f"/ws/chat?ticket={ticket(api, member)}") as ws:
+        apply(api, slug, joiner, None)
+        assert heard_nothing(ws)
+
+    # The owner muted joins, so the second join leaves only the first one.
+    types = [
+        i["type"]
+        for i in api.client.get("/notifications", headers=owner).json()["items"]
+    ]
+    assert types == ["member_joined"]

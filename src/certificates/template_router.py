@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, status
 
 from src.auth.deps import CurrentPrincipal, Db
-from src.certificates import templates
+from src.certificates import signals, templates
 from src.certificates.template_schemas import (
     TemplateCreate,
     TemplateList,
@@ -32,6 +32,7 @@ def create_template(
     org = load_organization(db, slug)
     require_permission(db, org, principal.user.id, CERTIFICATES_TEMPLATES)
     template = templates.create_template(db, org, principal.user.id, payload)
+    signals.certificates_changed(org.id)
     return templates.to_response(template)
 
 
@@ -64,4 +65,5 @@ def update_template(
     org = templates.template_organization(db, template)
     require_permission(db, org, principal.user.id, CERTIFICATES_TEMPLATES)
     template = templates.update_template(db, template, principal.user.id, payload)
+    signals.certificates_changed(org.id)
     return templates.to_response(template)

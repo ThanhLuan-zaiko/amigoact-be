@@ -48,3 +48,9 @@ def test_preferences_default_to_in_app_only() -> None:
 def test_preferences_reject_unknown_types() -> None:
     with pytest.raises(ValidationError):
         PreferencesRequest.model_validate({"muted_types": ["made_up"]})
+
+
+def test_member_joined_is_a_type_people_can_mute() -> None:
+    assert "member_joined" in NOTIFICATION_TYPES
+    payload = PreferencesRequest(muted_types=["member_joined"])
+    assert payload.muted_types == ["member_joined"]

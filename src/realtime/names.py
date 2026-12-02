@@ -8,7 +8,8 @@ MANAGERS = "org-managers"
 ROOM = "room"
 PLATFORM = "platform"
 POST = "post"
-KINDS = (USER, ORG, MANAGERS, ROOM, PLATFORM, POST)
+ACTIVITY = "activity"
+KINDS = (USER, ORG, MANAGERS, ROOM, PLATFORM, POST, ACTIVITY)
 # The platform team shares one topic. Topics carry an id, so it uses the nil UUID.
 PLATFORM_ID = uuid.UUID(int=0)
 
@@ -36,6 +37,11 @@ def room_topic(room_id: uuid.UUID) -> str:
 def post_topic(post_id: uuid.UUID) -> str:
     """Whoever has a post open: told when a moderator hides or deletes it."""
     return f"{POST}:{post_id}"
+
+
+def activity_topic(activity_id: uuid.UUID) -> str:
+    """Whoever has an activity open: seats, shifts, registrations, and status."""
+    return f"{ACTIVITY}:{activity_id}"
 
 
 def platform_topic() -> str:

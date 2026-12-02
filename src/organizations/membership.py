@@ -25,7 +25,7 @@ from src.organizations.access import (
     resolve_role,
 )
 from src.organizations.application_notices import tell_managers, withdraw_notices
-from src.organizations.departure import member_gone
+from src.organizations.departure import member_gone, tell_member_managers
 from src.organizations.roles import member_role_badges
 from src.organizations.schemas import (
     ApplicationPage,
@@ -127,6 +127,7 @@ def join_organization(
         signals.applications_changed(db, org_id)
     else:
         _save_member(db, member, org_id, user_id, new_status=ACTIVE, joined_at=now)
+        tell_member_managers(db, org, user_id, "member_joined")
         signals.members_changed(db, org_id)
     signals.membership_changed(db, org_id, user_id)
     try:

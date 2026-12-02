@@ -102,8 +102,11 @@ def restore_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> OrgPost
     return post
 
 
-def purge_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    """Remove a post from the trash for good, with its tags, media links and comments."""
+def purge_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> uuid.UUID:
+    """Remove a post from the trash for good, with its tags, media links and comments.
+
+    Returns the organization, for the live trash signal.
+    """
     post, org = load_trashed_post(db, post_id)
     access = get_access(db, org, user_id)
     if not may_purge(access):
@@ -111,5 +114,7 @@ def purge_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
             raise api_error(status.HTTP_404_NOT_FOUND, "post_not_found")
         raise _forbidden()
     _check_in_trash(post, datetime.now(UTC))
+    org_id = org.id
     db.delete(post)
     db.commit()
+    return org_id

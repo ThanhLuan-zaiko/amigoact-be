@@ -14,11 +14,12 @@ Tài liệu này mô tả khung realtime chung của backend. Code nằm trong [
 
 | Topic | Ai nghe được | Sự kiện |
 | ---- | ---- | ---- |
-| `user:<id>` | Chính người đó. Tự vào khi kết nối, không cần `subscribe` | `notification.*`, `membership.changed`, `rooms.changed` (tin nhắn riêng mới, được thêm vào kênh), `account.suspended` kèm `reason` (tài khoản vừa bị khóa, gửi trước khi cắt topic), `organization.suspended`, `organization.hidden`, `organization.removed` (bị xóa khỏi tổ chức), `organization.demoted` (mất hết quyền quản trị) kèm `org_id`, `slug`, `name`, `reason`; `platform.revoked` kèm `reason` (mất vai trò nền tảng) |
-| `org:<id>` | Thành viên đang hoạt động của tổ chức còn hoạt động | `members.changed`, `rooms.changed` |
-| `org-managers:<id>` | Chủ tổ chức và quản trị viên | `applications.changed` |
+| `user:<id>` | Chính người đó. Tự vào khi kết nối, không cần `subscribe` | `notification.*`, `membership.changed`, `registrations.changed` kèm `activity_id` (đăng ký, điểm danh hoặc khiếu nại của họ đổi), `hours.changed`, `certificates.changed`, `organizations.changed` (danh sách tổ chức sở hữu hoặc đã xóa), `rooms.changed` (tin nhắn riêng mới, được thêm vào kênh), `account.suspended` kèm `reason` (tài khoản vừa bị khóa, gửi trước khi cắt topic), `organization.suspended`, `organization.hidden`, `organization.removed` (bị xóa khỏi tổ chức), `organization.demoted` (mất hết quyền quản trị) kèm `org_id`, `slug`, `name`, `reason`; `platform.revoked` kèm `reason` (mất vai trò nền tảng) |
+| `org:<id>` | Thành viên đang hoạt động của tổ chức còn hoạt động | `members.changed`, `rooms.changed`, `roles.changed`, `activities.changed`, `posts.changed`, `organization.changed`. Ba sự kiện sau chỉ kèm `org_id`, không kèm id hoạt động hay bài, nên bản nháp không lộ |
+| `org-managers:<id>` | Người có ít nhất một quyền trong tổ chức (`can_manage`) | `applications.changed`, `hours.changed`, `certificates.changed` |
 | `room:<id>` | Người đọc được phòng chat (`readable_by`) | `message.created`, `message.updated`, `message.deleted` |
-| `post:<id>` | Người đọc được bài (`load_visible_post`) | `post.hidden`, `post.deleted` kèm `post_id`, `org_id`, `slug`, `reason`; không gửi cho người vừa ẩn hoặc xóa |
+| `post:<id>` | Người đọc được bài (`load_visible_post`; bản nháp chỉ tác giả) | `post.hidden`, `post.deleted` kèm `post_id`, `org_id`, `slug`, `reason`, không gửi cho người vừa ẩn hoặc xóa; `post.changed` và `comments.changed` kèm `post_id` |
+| `activity:<id>` | Người đọc được hoạt động (`can_view_activity`, như `GET /activities/{id}`: bản nháp chỉ ban quản trị) | `activity.changed` kèm `activity_id`, `org_id` (chỗ, ca, trạng thái, nội dung, đăng ký); `attendance.changed` (phiên, điểm danh, khiếu nại); `certificates.changed` |
 | `platform:00000000-0000-0000-0000-000000000000` | Người có ít nhất một quyền nền tảng. Topic cần một id nên dùng UUID rỗng (`platform_topic()`) | `platform.changed` với `kind` (`organization`, `admin`, `user`, `report`) và `id` |
 
 Topic không có quyền và topic không tồn tại trả cùng một lỗi `topic_not_found`. Topic sai định dạng trả `topic_invalid`.
@@ -58,7 +59,9 @@ db.commit()
 | `bus.publish(topic, body)` | Sau khi đã commit (ví dụ service tự commit) |
 | `bus.revoke_committed(user_id, topics)` | Như `revoke`, sau khi đã commit |
 
-Sự kiện của tổ chức gom trong `src/organizations/signals.py`: `members_changed`, `applications_changed`, `membership_changed`, `lose_membership`, `lose_manager_role`.
+Sự kiện của tổ chức gom trong `src/organizations/signals.py`: `members_changed`, `applications_changed`, `membership_changed`, `lose_membership`, `lose_manager_role`, `profile_changed`, `owned_changed`.
+
+Các service của hoạt động, bài viết, điểm danh và chứng nhận tự `commit`, nên sự kiện của chúng gửi bằng `bus.publish` ngay sau khi service trả về, trong router: `src/activities/signals.py`, `src/posts/signals.py`, `src/attendance/signals.py`, `src/certificates/signals.py`. Hành động lỗi ném lỗi trước đó nên không gửi gì. Trường nào bị xóa khỏi bảng thì router đọc trước khi xóa (ví dụ `org_id` của bản nháp, `student_id` của bản ghi điểm danh).
 
 ## Mất quyền giữa chừng
 
@@ -67,7 +70,7 @@ Socket chỉ kiểm tra quyền lúc `subscribe`, nên mọi thay đổi làm m�
 | Thay đổi | Topic bị cắt |
 | ---- | ---- |
 | Tự rời hoặc bị xóa khỏi tổ chức | `org:`, `org-managers:`, phòng chung, mọi kênh, tin nhắn riêng của người đó trong tổ chức |
-| Bị hạ từ quản trị xuống thành viên | `org-managers:` và các kênh giới hạn họ không phải thành viên |
+| Bị hạ từ quản trị xuống thành viên | `org-managers:`, các kênh giới hạn họ không phải thành viên, và `activity:` của mọi hoạt động nháp |
 | Bị xóa khỏi kênh giới hạn | Phòng của kênh đó |
 | Bị thu hồi vai trò nền tảng (không phải bootstrap) | `platform:` |
 | Tài khoản bị khóa | `user:` của chính họ, cùng mọi topic của các tổ chức họ đang là thành viên. `account.suspended` được gửi trên `user:` ngay trước khi cắt |
@@ -84,7 +87,7 @@ Socket chỉ kiểm tra quyền lúc `subscribe`, nên mọi thay đổi làm m�
 
 - `emits:` sự kiện và topic nó gửi
 - `none:` vì sao không ai cần biết ngay
-- `pending:` đợt triển khai sẽ làm
+- `pending:` đợt triển khai sẽ làm. Hiện không còn route nào; `tests/unit/test_live_topics.py` giữ cho danh sách này trống
 
 `tests/unit/test_realtime_coverage.py` hỏng khi có route thiếu hoặc thừa trong sổ, nên route mới phải tự khai.
 
@@ -93,6 +96,6 @@ Socket chỉ kiểm tra quyền lúc `subscribe`, nên mọi thay đổi làm m�
 | Đợt | Nội dung | Trạng thái |
 | ---- | ---- | ---- |
 | 1 | Khung, thông báo, chat, thành viên và yêu cầu tham gia | Xong |
-| 2 | Hoạt động: số chỗ, đăng ký, danh sách chờ | Chưa |
-| 3 | Bài viết, bình luận, điểm danh, khiếu nại | Chưa |
-| 4 | Hồ sơ tổ chức, chứng nhận, giờ tình nguyện | Chưa |
+| 2 | Hoạt động: số chỗ, đăng ký, danh sách chờ | Xong |
+| 3 | Bài viết, bình luận, điểm danh, khiếu nại | Xong |
+| 4 | Hồ sơ tổ chức, chứng nhận, giờ tình nguyện | Xong |

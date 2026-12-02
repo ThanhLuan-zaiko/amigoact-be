@@ -12,6 +12,7 @@ from src.attendance import (
     org_stats,
     records,
     sessions,
+    signals,
     stats,
 )
 from src.attendance.schemas import (
@@ -65,7 +66,9 @@ def create_session(
     activity_service.require_activity_manager(
         db, activity, principal.user.id, ATTENDANCE_CHECKIN
     )
-    return sessions.create_session(db, activity, principal.user.id, payload)
+    created = sessions.create_session(db, activity, principal.user.id, payload)
+    signals.attendance_changed(activity.id)
+    return created
 
 
 @router.get("/activities/{activity_id}/attendance-sessions")
@@ -92,6 +95,7 @@ def close_session(session_id: Uuid7, principal: CurrentPrincipal, db: Db) -> Non
         db, activity, principal.user.id, ATTENDANCE_CHECKIN
     )
     sessions.close_session(db, session)
+    signals.attendance_changed(activity.id)
 
 
 @router.get("/attendance-sessions/{session_id}/roster")
@@ -128,6 +132,9 @@ def mark_attended(
     records.mark_attended(
         db, activity, session, payload.registration_id, principal.user.id
     )
+    registration = db.get(Registration, payload.registration_id)
+    student = registration.student_id if registration else None
+    signals.attendance_changed(activity.id, [student])
 
 
 @router.post(
@@ -140,7 +147,10 @@ def verify_record(record_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None
     activity_service.require_activity_manager(
         db, activity, principal.user.id, ATTENDANCE_CHECKIN
     )
+    student = record.student_id
     records.verify_record(db, activity, record, principal.user.id)
+    signals.attendance_changed(activity.id, [student])
+    signals.hours_changed(activity.org_id, [student])
 
 
 @router.delete(
@@ -152,7 +162,10 @@ def delete_record(record_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None
     activity_service.require_activity_manager(
         db, activity, principal.user.id, ATTENDANCE_CHECKIN
     )
+    student = record.student_id  # read before the row is gone
     records.delete_record(db, activity, record)
+    signals.attendance_changed(activity.id, [student])
+    signals.hours_changed(activity.org_id, [student])
 
 
 @router.post("/attendance/check-in", status_code=status.HTTP_201_CREATED)
@@ -162,7 +175,9 @@ def check_in(
     db: Db,
     client: Client,
 ) -> CheckInResult:
-    return checkin.check_in(db, principal.user.id, payload, client)
+    result = checkin.check_in(db, principal.user.id, payload, client)
+    signals.attendance_changed(result.activity_id, [principal.user.id])
+    return result
 
 
 @router.post(
@@ -181,6 +196,7 @@ def create_appeal(
         raise api_error(status.HTTP_404_NOT_FOUND, "registration_not_found")
     activity = activity_service.load_activity(db, registration.activity_id)
     appeals.create_appeal(db, activity, registration, principal.user.id, payload.reason)
+    signals.attendance_changed(activity.id, [principal.user.id])
 
 
 @router.get("/activities/{activity_id}/appeals")
@@ -211,9 +227,12 @@ def approve_appeal(
     )
     # Read again under the lock: another reviewer may have resolved it meanwhile.
     appeal = appeals.load_appeal(db, appeal_id)
+    student = appeal.student_id
     appeals.approve_appeal(
         db, activity, appeal, principal.user.id, payload.registration_id
     )
+    signals.attendance_changed(activity.id, [student])
+    signals.hours_changed(activity.org_id, [student])
 
 
 @router.post("/appeals/{appeal_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
@@ -224,7 +243,9 @@ def reject_appeal(appeal_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None
         db, activity, principal.user.id, ATTENDANCE_APPEALS
     )
     appeal = appeals.load_appeal(db, appeal_id)
+    student = appeal.student_id
     appeals.reject_appeal(db, appeal, principal.user.id)
+    signals.attendance_changed(activity.id, [student])
 
 
 @router.get("/hours/mine")
@@ -273,6 +294,7 @@ def adjust_hours(
         db, activity, principal.user.id, ATTENDANCE_HOURS
     )
     hours.adjust_hours(db, activity, principal.user.id, payload)
+    signals.hours_changed(activity.org_id, [payload.user_id])
 
 
 @router.get("/organizations/{slug}/hour-rule")
@@ -291,7 +313,9 @@ def set_hour_rule(
 ) -> HourRuleResponse:
     org = load_organization(db, slug)
     require_permission(db, org, principal.user.id, ATTENDANCE_HOURS)
-    return hours.set_hour_rule(db, org.id, payload)
+    rule = hours.set_hour_rule(db, org.id, payload)
+    signals.hours_changed(org.id)
+    return rule
 
 
 @router.get("/organizations/{slug}/hours/stats")

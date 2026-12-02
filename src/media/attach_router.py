@@ -8,9 +8,11 @@ from fastapi import Path as PathParam
 from sqlalchemy.orm import Session
 
 from src.activities import service as activity_service
+from src.activities import signals as activity_signals
 from src.auth.deps import CurrentPrincipal, Db
 from src.media import service
 from src.media.schemas import AttachRequest
+from src.organizations import signals as org_signals
 from src.organizations.access import require_permission
 from src.organizations.permissions import ACTIVITIES_UPDATE, ORGANIZATION_UPDATE
 from src.organizations.service import load_organization
@@ -38,6 +40,7 @@ def set_logo(
     require_permission(db, org, principal.user.id, ORGANIZATION_UPDATE)
     org.logo_media_id = _attach(db, payload, principal.user.id)
     db.commit()
+    org_signals.profile_changed(org.id)
 
 
 @router.put("/organizations/{slug}/cover", status_code=status.HTTP_204_NO_CONTENT)
@@ -51,6 +54,7 @@ def set_org_cover(
     require_permission(db, org, principal.user.id, ORGANIZATION_UPDATE)
     org.cover_media_id = _attach(db, payload, principal.user.id)
     db.commit()
+    org_signals.profile_changed(org.id)
 
 
 @router.put("/activities/{activity_id}/cover", status_code=status.HTTP_204_NO_CONTENT)
@@ -66,6 +70,7 @@ def set_activity_cover(
     )
     activity.cover_media_id = _attach(db, payload, principal.user.id)
     db.commit()
+    activity_signals.activity_changed(activity.id, activity.org_id)
 
 
 def _attach(

@@ -12,6 +12,7 @@ from src.organizations import (
     membership,
     purge,
     service,
+    signals,
     verification,
 )
 from src.organizations.access import require_member, require_owner, require_permission
@@ -106,6 +107,7 @@ def update_organization(
     require_permission(db, org, user_id, ORGANIZATION_UPDATE)
     verification.reset_if_identity_changes(db, org, payload, user_id, client.ip)
     service.update_organization(db, org, payload, user_id)
+    signals.profile_changed(org.id)
     return service.organization_detail(db, org, user_id)
 
 
@@ -135,7 +137,10 @@ def withdraw_verification_request(
 def delete_organization(slug: Slug, principal: CurrentPrincipal, db: Db) -> None:
     org = service.load_organization(db, slug)
     require_owner(org, principal.user.id)
+    org_id = org.id
     deletion.soft_delete_organization(db, org)
+    signals.profile_changed(org_id)
+    signals.owned_changed(principal.user.id)
 
 
 @router.get("/mine/deleted")
@@ -150,12 +155,14 @@ def restore_organization(
     org_id: Uuid7, principal: CurrentPrincipal, db: Db
 ) -> OrganizationDetail:
     org = deletion.restore_organization(db, principal.user.id, org_id)
+    signals.owned_changed(principal.user.id)
     return service.organization_detail(db, org, principal.user.id)
 
 
 @router.delete("/mine/deleted/{org_id}", status_code=status.HTTP_204_NO_CONTENT)
 def purge_organization(org_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
     purge.purge_organization(db, principal.user.id, org_id)
+    signals.owned_changed(principal.user.id)
 
 
 @router.post("/{slug}/join")

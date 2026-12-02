@@ -60,19 +60,28 @@ def test_every_admin_hears_about_the_application(
     assert owner_items[0]["data"] == frame["notification"]["data"]
 
 
-def test_open_organization_needs_no_review(api: ApiContext, bearer: Bearer) -> None:
+def test_open_organization_tells_the_owner_someone_joined(
+    api: ApiContext, bearer: Bearer
+) -> None:
     owner, _ = user(api, bearer, "owner")
-    joiner, _ = user(api, bearer, "joiner")
+    joiner, joiner_id = user(api, bearer, "joiner")
     slug = make_org(api, owner)
     api.client.patch(
         f"/organizations/{slug}", headers=owner, json={"join_policy": "open"}
     )
 
     with api.client.websocket_connect(f"/ws/chat?ticket={ticket(api, owner)}") as ws:
-        apply(api, slug, joiner, "Xin chao")
+        response = apply(api, slug, joiner, "Xin chao")
+        frame = next_frame(ws)
         assert heard_nothing(ws)
 
-    assert inbox(api, owner) == []
+    assert response.status_code == 200, response.text
+    assert frame["notification"]["type"] == "member_joined"
+    assert frame["notification"]["data"]["member_id"] == joiner_id
+    assert frame["notification"]["data"]["organization_slug"] == slug
+    # No review request: the joiner is a member already.
+    assert [item["type"] for item in inbox(api, owner)] == ["member_joined"]
+    assert inbox(api, joiner) == []
 
 
 def test_reading_clears_the_bell_in_other_tabs(api: ApiContext, bearer: Bearer) -> None:

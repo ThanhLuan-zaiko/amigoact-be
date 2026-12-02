@@ -89,5 +89,5 @@ def test_leaving_admin_is_not_told_about_themself(
         assert heard_nothing(ws)
 
     items = api.client.get("/notifications", headers=owner).json()["items"]
-    assert [item["type"] for item in items] == ["member_left"]
+    assert [item["type"] for item in items] == ["member_left", "member_joined"]
     sent(api, owner, room, "Still works")

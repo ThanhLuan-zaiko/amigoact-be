@@ -26,6 +26,7 @@ NotificationType = Literal[
     "membership_requested",
     "membership_approved",
     "membership_rejected",
+    "member_joined",
     "member_left",
     "membership_removed",
     "hours_awarded",
