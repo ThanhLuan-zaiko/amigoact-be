@@ -7,9 +7,11 @@ from fastapi import APIRouter, Depends, Query, status
 
 from src.auth.deps import Client, CurrentPrincipal, Db
 from src.notifications.delivery import deliver_emails
-from src.platform_admin import admins, queries, service, trends
+from src.platform_admin import admins, bulk, queries, service, trends
 from src.platform_admin.access import get_platform_access, require_platform_permission
 from src.platform_admin.audit import audit_summary, list_audit_logs
+from src.platform_admin.bulk_schemas import BulkModerationRequest, BulkModerationResult
+from src.platform_admin.expiry import remind_expiring
 from src.platform_admin.params import (
     AuditFilterParams,
     Limit,
@@ -52,6 +54,8 @@ router = APIRouter(
 @router.get("/access")
 def read_access(principal: CurrentPrincipal, db: Db) -> PlatformAccessResponse:
     access = get_platform_access(db, principal.user)
+    if access.permissions:
+        remind_expiring(db, principal.user)
     return PlatformAccessResponse(
         permissions=sorted(access.permissions),
         roles=list(access.roles),
@@ -85,6 +89,17 @@ def list_platform_organizations(
 ) -> PlatformOrganizationPage:
     require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
     return queries.list_organizations(db, filters, limit=limit, offset=offset)
+
+
+@router.post("/organizations/bulk")
+def bulk_moderate_organizations(
+    payload: BulkModerationRequest,
+    principal: CurrentPrincipal,
+    db: Db,
+    client: Client,
+) -> BulkModerationResult:
+    access = require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
+    return bulk.bulk_moderate(db, payload, access, principal.user, client.ip)
 
 
 @router.get("/organizations/{org_id}")

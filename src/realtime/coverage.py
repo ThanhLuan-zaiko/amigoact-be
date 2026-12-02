@@ -163,6 +163,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("PUT", "/comments/{comment_id}/like"): PHASE_3,
     ("DELETE", "/comments/{comment_id}/like"): PHASE_3,
     ("PATCH", "/platform/organizations/{org_id}/verification"): PLATFORM,
+    ("POST", "/platform/organizations/bulk"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/suspend"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/unsuspend"): PLATFORM,
     ("POST", "/platform/organizations/{org_id}/hide"): PLATFORM,

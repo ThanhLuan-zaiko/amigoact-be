@@ -9,7 +9,7 @@ from pydantic import BaseModel, StringConstraints
 from src.platform_admin.schemas import Note, StrictRequest
 from src.validation import Uuid7, multi_line
 
-ReportTarget = Literal["organization", "post"]
+ReportTarget = Literal["organization", "post", "comment", "user"]
 ReportReason = Literal[
     "spam", "scam", "harassment", "inappropriate", "misinformation", "other"
 ]
@@ -42,6 +42,7 @@ class PlatformReport(BaseModel):
     target_id: uuid.UUID
     target_label: str | None
     target_available: bool
+    context_id: uuid.UUID | None = None
     org_id: uuid.UUID | None
     organization_name: str | None
     organization_slug: str | None

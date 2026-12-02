@@ -143,7 +143,7 @@ def list_reports(
     principal: CurrentPrincipal,
     db: Db,
     state: Literal["all", "open", "resolved", "dismissed"] = "open",
-    target_type: Literal["all", "organization", "post"] = "all",
+    target_type: Literal["all", "organization", "post", "comment", "user"] = "all",
     org_id: Uuid7 | None = None,
     limit: Limit = 20,
     offset: Offset = 0,

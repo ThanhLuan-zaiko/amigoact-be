@@ -40,6 +40,7 @@ NotificationType = Literal[
     "organization_reinstated",
     "organization_hidden",
     "organization_unhidden",
+    "platform_role_expiring",
 ]
 NOTIFICATION_TYPES: tuple[str, ...] = get_args(NotificationType)
 

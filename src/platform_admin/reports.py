@@ -1,4 +1,5 @@
-"""Reports people file about organizations and posts, and the platform queue."""
+"""Reports people file about organizations, posts, comments, and profiles, and
+the platform queue."""
 
 import uuid
 from collections.abc import Sequence
@@ -12,9 +13,8 @@ from sqlalchemy.orm import Session
 from src.auth.errors import api_error
 from src.auth.rate_limit import enforce_rate_limit
 from src.models.auth import User
-from src.models.organizations import Organization, OrganizationMember
+from src.models.organizations import Organization
 from src.models.platform import ContentReport
-from src.models.posts import OrgPost
 from src.pagination import count_rows
 from src.platform_admin.audit import write_audit
 from src.platform_admin.report_schemas import (
@@ -24,6 +24,7 @@ from src.platform_admin.report_schemas import (
     ReportCreateRequest,
     ReportDecision,
 )
+from src.platform_admin.report_targets import describe_targets, resolve_target
 from src.platform_admin.signals import platform_changed
 
 OPEN = "open"
@@ -31,61 +32,19 @@ REPORT_LIMIT = 10
 REPORT_WINDOW = 3600
 
 
-def _live_org(db: Session, org_id: uuid.UUID) -> Organization | None:
-    org = db.get(Organization, org_id)
-    if org is None or org.deleted_at is not None or org.status != "active":
-        return None
-    return org
-
-
-def _is_member(db: Session, org_id: uuid.UUID, user_id: uuid.UUID) -> bool:
-    member = db.get(OrganizationMember, (org_id, user_id))
-    return member is not None and member.status == "active"
-
-
-def _resolve_target(
-    db: Session, reporter: User, target_type: str, target_id: uuid.UUID
-) -> tuple[uuid.UUID, uuid.UUID]:
-    """The organization a report belongs to and the target's author or owner.
-
-    A target the reporter cannot see answers the same as a missing one."""
-    missing = api_error(status.HTTP_404_NOT_FOUND, "report_target_not_found")
-    if target_type == "organization":
-        org = _live_org(db, target_id)
-        if org is None:
-            raise missing
-        return org.id, org.owner_id
-    post = db.get(OrgPost, target_id)
-    if (
-        post is None
-        or post.deleted_at is not None
-        or post.hidden_at is not None
-        or post.status != "active"
-    ):
-        raise missing
-    org = _live_org(db, post.org_id)
-    if org is None:
-        raise missing
-    if post.visibility != "public" and not _is_member(db, org.id, reporter.id):
-        raise missing
-    return org.id, post.author_id
-
-
 def create_report(
     db: Session, reporter: User, payload: ReportCreateRequest
 ) -> ReportCreated:
     enforce_rate_limit(db, f"report:{reporter.id}", REPORT_LIMIT, REPORT_WINDOW)
-    org_id, owner_id = _resolve_target(
-        db, reporter, payload.target_type, payload.target_id
-    )
-    if owner_id == reporter.id:
+    target = resolve_target(db, reporter, payload.target_type, payload.target_id)
+    if target.owner_id == reporter.id:
         raise api_error(status.HTTP_409_CONFLICT, "report_own_content")
     report = ContentReport(
         id=uuid.uuid7(),
         reporter_id=reporter.id,
         target_type=payload.target_type,
         target_id=payload.target_id,
-        org_id=org_id,
+        org_id=target.org_id,
         reason=payload.reason,
         details=payload.details,
         status=OPEN,
@@ -108,15 +67,12 @@ def create_report(
 def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformReport]:
     """Reports with the names of their target, organization, and people."""
     org_ids = {r.org_id for r in rows if r.org_id}
-    post_ids = {r.target_id for r in rows if r.target_type == "post"}
+    org_ids |= {r.target_id for r in rows if r.target_type == "organization"}
     orgs = {
         o.id: o
         for o in db.scalars(select(Organization).where(Organization.id.in_(org_ids)))
     }
-    posts = {
-        p.post_id: p
-        for p in db.scalars(select(OrgPost).where(OrgPost.post_id.in_(post_ids)))
-    }
+    targets = describe_targets(db, rows, orgs)
     user_ids = {r.reporter_id for r in rows if r.reporter_id}
     user_ids |= {r.handled_by for r in rows if r.handled_by}
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids)))}
@@ -133,13 +89,7 @@ def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformRep
     items = []
     for row in rows:
         org = orgs.get(row.org_id) if row.org_id else None
-        if row.target_type == "post":
-            post = posts.get(row.target_id)
-            label = (post.title or (post.body or "")[:80]) if post else None
-            available = bool(post and post.deleted_at is None)
-        else:
-            label = org.name if org else None
-            available = bool(org and org.deleted_at is None)
+        target = targets[row.target_id]
         reporter = users.get(row.reporter_id) if row.reporter_id else None
         handler = users.get(row.handled_by) if row.handled_by else None
         items.append(
@@ -147,8 +97,9 @@ def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformRep
                 id=row.id,
                 target_type=row.target_type,
                 target_id=row.target_id,
-                target_label=label,
-                target_available=available,
+                target_label=target.label,
+                target_available=target.available,
+                context_id=target.context_id,
                 org_id=row.org_id,
                 organization_name=org.name if org else None,
                 organization_slug=org.slug if org else None,

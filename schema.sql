@@ -581,12 +581,12 @@ CREATE INDEX IF NOT EXISTS access_audit_logs_resource_idx ON access_audit_logs (
     WHERE resource_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS access_audit_logs_time_idx ON access_audit_logs (occurred_at DESC);
 
--- Reports people file about an organization or a post; the platform team works the open queue.
+-- Reports people file about an organization, a post, a comment, or a profile; the platform team works the open queue.
 -- target_id has no FK because it points at different tables; org_id keeps the context.
 CREATE TABLE IF NOT EXISTS content_reports (
     id               uuid PRIMARY KEY,
     reporter_id      uuid REFERENCES users(id) ON DELETE SET NULL,
-    target_type      text NOT NULL CHECK (target_type IN ('organization', 'post')),
+    target_type      text NOT NULL,
     target_id        uuid NOT NULL,
     org_id           uuid REFERENCES organizations(id) ON DELETE SET NULL,
     reason           text NOT NULL
@@ -598,6 +598,10 @@ CREATE TABLE IF NOT EXISTS content_reports (
     handled_at       timestamptz,
     created_at       timestamptz NOT NULL DEFAULT now()
 );
+-- The allowed targets live in a named constraint, so adding a kind updates old databases too.
+ALTER TABLE content_reports DROP CONSTRAINT IF EXISTS content_reports_target_type_check;
+ALTER TABLE content_reports ADD CONSTRAINT content_reports_target_type_check
+    CHECK (target_type IN ('organization', 'post', 'comment', 'user'));
 CREATE UNIQUE INDEX IF NOT EXISTS content_reports_open_uq
     ON content_reports (reporter_id, target_type, target_id) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS content_reports_queue_idx ON content_reports (status, created_at);

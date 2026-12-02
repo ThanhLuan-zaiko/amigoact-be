@@ -87,6 +87,7 @@ Tất cả route nằm dưới `/platform` và cần đăng nhập:
 - `GET /platform/organizations`: tìm và lọc tổ chức, bao gồm cả tổ chức đình chỉ và đã xóa. `visibility` nhận `all`, `public`, `hidden` (nền tảng ẩn, `platform_hidden`) và `unlisted` (chủ tổ chức tự tắt `listed_publicly`, nền tảng không ẩn). Từ khóa `q` so khớp nguyên văn: `%` và `_` không phải ký tự đại diện. Số thành viên và số hoạt động của cả trang được đếm trong hai truy vấn gộp.
   Thêm các tham số: `org_type`, `created_from` và `created_to` (ngày `YYYY-MM-DD` theo giờ Việt Nam, gồm cả hai đầu; `created_from` sau `created_to` trả 422 `date_range_invalid`), `sort` (`created_at`, `name`, `member_count`, `activity_count`, `verified_at`) và `dir` (`asc`, `desc`).
 - `GET /platform/organizations/export`: cùng bộ lọc, trả CSV (tối đa 5000 dòng). Xem phần Xuất dữ liệu.
+- `POST /platform/organizations/bulk`: một thao tác trên nhiều tổ chức. Xem phần Thao tác hàng loạt.
 - `GET /platform/organizations/{org_id}`: hồ sơ chi tiết và thông tin pháp lý, kèm `verified_by_name`, `legal_checklist` (`legal_name`, `identifier`, `representative`, `tax_code_free`, `ready`: cùng luật với `set_verification`) và `open_reports` (báo cáo đang mở về tổ chức hoặc bài viết của nó).
 - `PATCH /platform/organizations/{org_id}/verification`: đặt `legal_status` thành `none`, `pending` hoặc `verified`.
 - `POST /platform/organizations/{org_id}/suspend` và `/unsuspend`: đình chỉ hoặc khôi phục.
@@ -134,10 +135,24 @@ Chủ tổ chức nhận thông báo trong app và email cho xác minh, từ ch�
 
 ## Báo cáo vi phạm
 
-- `POST /reports` nhận `target_type` (`organization` hoặc `post`), `target_id`, `reason` (`spam`, `scam`, `harassment`, `inappropriate`, `misinformation`, `other`) và `details` không bắt buộc (tối đa 1000 ký tự).
-- Đối tượng phải còn hiển thị với người báo cáo: tổ chức đang vận hành; bài viết đã đăng, chưa xóa, chưa bị ẩn, và bài chỉ dành cho thành viên thì người báo cáo phải là thành viên. Không thấy thì trả 404 `report_target_not_found`, giống như không tồn tại.
+- `POST /reports` nhận `target_type` (`organization`, `post`, `comment` hoặc `user` cho hồ sơ người dùng), `target_id`, `reason` (`spam`, `scam`, `harassment`, `inappropriate`, `misinformation`, `other`) và `details` không bắt buộc (tối đa 1000 ký tự).
+- Đối tượng phải còn hiển thị với người báo cáo: tổ chức đang vận hành; bài viết đã đăng, chưa xóa, chưa bị ẩn, và bài chỉ dành cho thành viên thì người báo cáo phải là thành viên; bình luận chưa xóa và nằm dưới một bài viết như vậy; hồ sơ của tài khoản active và công khai. Không thấy thì trả 404 `report_target_not_found`, giống như không tồn tại.
 - Không báo cáo tổ chức hay bài viết của chính mình (`report_own_content`). Mỗi người chỉ có một báo cáo đang mở cho mỗi đối tượng (`report_already_open`). Tối đa 10 báo cáo mỗi giờ.
-- Xử lý một báo cáo (`resolved` hoặc `dismissed`) đóng luôn mọi báo cáo đang mở khác về cùng đối tượng; phản hồi trả `closed`. Báo cáo đã xử lý trả `report_already_handled`. Hành động cụ thể (ẩn, đình chỉ) làm ở trang tổ chức.
+- Xử lý một báo cáo (`resolved` hoặc `dismissed`) đóng luôn mọi báo cáo đang mở khác về cùng đối tượng; phản hồi trả `closed`. Báo cáo đã xử lý trả `report_already_handled`. Hành động cụ thể (ẩn, đình chỉ) làm ở trang tổ chức hoặc trang tài khoản.
+- Hàng đợi trả `context_id`: với bình luận là bài viết chứa nó, để giao diện mở đúng chỗ. Báo cáo bình luận mang `org_id` của bài viết, nên được tính vào `open_reports` của tổ chức; báo cáo hồ sơ không gắn tổ chức. Lọc `target_type` nhận thêm `comment` và `user`.
+- Các loại đối tượng nằm trong ràng buộc có tên `content_reports_target_type_check`; `schema.sql` xóa và tạo lại nó, nên database cũ cũng nhận loại mới.
+
+## Thao tác hàng loạt
+
+- `POST /platform/organizations/bulk` nhận `action` (`verify`, `reject`, `suspend`, `unsuspend`, `hide`, `unhide`), `org_ids` (1 đến 50, trùng thì bỏ) và `reason`.
+- Người gọi phải có quyền ứng với thao tác, như route đơn lẻ. `suspend` và `hide` cần lý do tối thiểu 5 ký tự (422 `string_too_short`, không đổi gì); thao tác khác coi `reason` là ghi chú.
+- Mỗi tổ chức đi qua đúng hàm của thao tác đơn lẻ, trong giao dịch riêng, với dòng nhật ký, thông báo và email riêng. Tổ chức nào lỗi thì ghi mã lỗi và làm tiếp tổ chức sau. `reject` chỉ áp cho tổ chức đang chờ xác minh (`verification_not_requested` nếu không).
+- Phản hồi có `results` (mỗi tổ chức một dòng `org_id`, `ok`, `code`), `succeeded`, `failed`. Một dòng nhật ký tổng `platform.organization.bulk` ghi thao tác, số yêu cầu, số thành công và lý do.
+
+## Nhắc trước khi hết hạn quyền
+
+- Khi người có grant hết hạn trong vòng 3 ngày gọi `GET /platform/access` (mọi trang và màn hình quản trị đều gọi), backend gửi thông báo `platform_role_expiring` (`role`, `expires_at`, `days`). Backend không có tác vụ định kỳ, nên đây là lúc sớm nhất chắc chắn người đó đang dùng app.
+- Mỗi grant chỉ nhắc một lần: dòng nhật ký `platform.admin.expiry_reminder` mang `expires_at` đánh dấu đã nhắc, kể cả khi người đó tắt thông báo trong app, nên email không lặp lại. Cấp lại hay đổi hạn thì `expires_at` mới được nhắc lại.
 
 ## Xuất dữ liệu
 
