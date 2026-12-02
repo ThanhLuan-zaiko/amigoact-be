@@ -53,7 +53,9 @@ def test_demoted_admin_loses_the_review_topic(api: ApiContext, bearer: Bearer) -
         f"/ws?ticket={realtime_ticket(api, admin)}"
     ) as ws:
         assert subscribe(ws, review)["op"] == "subscribed"
-        api.client.patch(path, headers=owner, json={"role": "member"})
+        api.client.patch(
+            path, headers=owner, json={"role": "member", "reason": "Ly do kiem duyet"}
+        )
         frames = frames_until_pong(ws)
         again = subscribe(ws, review)
 
@@ -72,7 +74,12 @@ def test_removed_member_loses_every_org_topic(api: ApiContext, bearer: Bearer) -
         f"/ws?ticket={realtime_ticket(api, member)}"
     ) as ws:
         subscribe(ws, members)
-        api.client.delete(f"/organizations/{slug}/members/{member_id}", headers=owner)
+        api.client.request(
+            "DELETE",
+            f"/organizations/{slug}/members/{member_id}",
+            headers=owner,
+            json={"reason": "Ly do kiem duyet"},
+        )
         frames = frames_until_pong(ws)
         api.client.patch(f"/organizations/{slug}", headers=owner, json={"city": "Hue"})
         later = frames_until_pong(ws)

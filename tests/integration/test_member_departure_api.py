@@ -1,6 +1,7 @@
 from tests.activity_helpers import Bearer, user
 from tests.chat_helpers import sent, ticket
 from tests.conftest import ApiContext
+from tests.integration.test_account_suspended_live_api import frames_until_pong
 from tests.notification_helpers import heard_nothing, next_frame
 from tests.post_helpers import join, open_org
 
@@ -48,14 +49,22 @@ def test_removal_tells_the_removed_member(api: ApiContext, bearer: Bearer) -> No
     join(api, slug, member)
 
     with api.client.websocket_connect(f"/ws/chat?ticket={ticket(api, member)}") as ws:
-        removed = api.client.delete(
-            f"/organizations/{slug}/members/{member_id}", headers=owner
+        removed = api.client.request(
+            "DELETE",
+            f"/organizations/{slug}/members/{member_id}",
+            headers=owner,
+            json={"reason": "Ly do kiem duyet"},
         )
-        frame = next_frame(ws)
+        frames = frames_until_pong(ws)
 
     assert removed.status_code == 204
-    assert frame["notification"]["type"] == "membership_removed"
-    assert frame["notification"]["data"]["organization_slug"] == slug
+    told = next(f for f in frames if f.get("type") == "organization.removed")
+    assert told["slug"] == slug
+    assert told["reason"] == "Ly do kiem duyet"
+    notice = next(f for f in frames if f.get("type") == "notification.created")
+    assert notice["notification"]["type"] == "membership_removed"
+    assert notice["notification"]["data"]["organization_slug"] == slug
+    assert notice["notification"]["data"]["reason"] == "Ly do kiem duyet"
 
 
 def test_leaving_admin_is_not_told_about_themself(

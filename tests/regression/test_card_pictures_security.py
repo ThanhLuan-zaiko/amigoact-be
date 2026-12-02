@@ -28,7 +28,11 @@ def test_hidden_and_draft_post_pictures_stay_off_cards(
         activity_id=activity["id"],
         media_ids=[hidden_picture["id"]],
     )
-    hide = api.client.post(f"/posts/{hidden['id']}/hide", headers=owner)
+    hide = api.client.post(
+        f"/posts/{hidden['id']}/hide",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
     assert hide.status_code == 204
     draft_picture = uploaded(api, owner, unique_picture())
     created(

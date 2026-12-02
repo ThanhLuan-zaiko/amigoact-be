@@ -25,16 +25,16 @@ Người đăng có thể chọn `visibility` khác mặc định khi tạo ho�
 - **Sửa**: chỉ tác giả. Ghi `edited_at`. Không đổi loại bài. Gửi `tags` hoặc `media_ids` thì thay thế danh sách cũ.
 - **Ghim**: chỉ quản trị viên, và chỉ với bài đã đăng. Bỏ ghim bằng `unpin`.
 - **Xóa bản nháp**: chỉ tác giả. **Xóa cứng** ngay, vì bản nháp chưa từng có ai khác nhìn thấy.
-- **Xóa bài đã đăng**: tác giả hoặc quản trị viên. **Xóa mềm**: ghi `deleted_at` và `deleted_by`, bỏ ghim. Bài biến mất khỏi mọi danh sách và `GET /posts/{id}` trả 404.
+- **Xóa bài đã đăng**: tác giả hoặc quản trị viên. **Xóa mềm**: ghi `deleted_at` và `deleted_by`, bỏ ghim. Bài biến mất khỏi mọi danh sách và `GET /posts/{id}` trả 404. Quản trị viên xóa bài của người khác phải gửi `{"reason": "..."}` (5–1000 ký tự, thiếu thì 422 `missing`); ai đang mở bài (trừ người xóa) nhận `post.deleted` kèm lý do trên `post:<id>`. Tác giả tự xóa bài mình không cần lý do và không gửi sự kiện.
 
 ## Ẩn bài khỏi bảng tin
 
 | Việc | Ai làm | Điều kiện | Lỗi |
 | ---- | ---- | ---- | ---- |
-| Ẩn `POST /posts/{id}/hide` | Chủ sở hữu, quản trị viên | Bài đã đăng | 403 `post_forbidden`, 409 `post_not_published` |
+| Ẩn `POST /posts/{id}/hide` (body `{"reason": "..."}`, 5–1000 ký tự) | Chủ sở hữu, quản trị viên | Bài đã đăng | 403 `post_forbidden`, 409 `post_not_published`, 422 khi thiếu lý do |
 | Hiện lại `POST /posts/{id}/unhide` | Chủ sở hữu, quản trị viên | Bài đã đăng | 403 `post_forbidden`, 404 với người khác |
 
-- Ẩn không phải xóa: bài giữ nguyên nội dung, bình luận, thẻ, ảnh. Ghi `hidden_at` và `hidden_by`, đồng thời bỏ ghim.
+- Ẩn không phải xóa: bài giữ nguyên nội dung, bình luận, thẻ, ảnh. Ghi `hidden_at` và `hidden_by`, đồng thời bỏ ghim. Ai đang mở bài (trừ người ẩn) nhận `post.hidden` kèm lý do trên `post:<id>`; trang của người không phải ban quản trị hiện lý do rồi quay về danh sách bài. Lý do chỉ gửi trực tiếp, không lưu.
 - Bài ẩn biến mất với mọi người trừ ban quản trị đang hoạt động của tổ chức, kể cả với tác giả nếu tác giả không phải ban quản trị. `GET /posts/{id}`, bình luận, bảng tin chung, bảng tin công khai và thẻ phổ biến đều bỏ qua bài ẩn (người khác nhận 404).
 - Ban quản trị vẫn thấy bài ẩn trong `GET /organizations/{slug}/posts`, với `hidden: true`, để bỏ ẩn được.
 - Mỗi bài trả về `hidden` và `viewer.can_hide`. Code ở [`src/posts/hiding.py`](../src/posts/hiding.py).

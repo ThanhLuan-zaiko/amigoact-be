@@ -19,7 +19,11 @@ from src.platform_admin.access import (
 from src.platform_admin.audit import write_audit
 from src.platform_admin.permissions import ADMIN_ROLE, ROLE_CODES
 from src.platform_admin.schemas import PlatformAdminResponse
-from src.platform_admin.signals import platform_changed, revoke_platform_topic
+from src.platform_admin.signals import (
+    platform_changed,
+    platform_revoked,
+    revoke_platform_topic,
+)
 from src.validation import validation_failure
 
 
@@ -308,7 +312,9 @@ def change_role(
     )
 
 
-def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -> None:
+def revoke_admin(
+    db: Session, user_id: uuid.UUID, actor: User, ip: str | None, reason: str
+) -> None:
     """Remove every platform grant of the target."""
     if user_id == actor.id:
         raise api_error(status.HTTP_409_CONFLICT, "platform_cannot_revoke_self")
@@ -329,9 +335,10 @@ def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -
         resource_type="user",
         resource_id=user_id,
         ip=ip,
-        metadata={"roles": roles, "email": target.email},
+        metadata={"roles": roles, "email": target.email, "reason": reason},
     )
     platform_changed(db, "admin", user_id)
     if not is_bootstrap_admin(target):
+        platform_revoked(db, user_id, reason)
         revoke_platform_topic(db, user_id)
     db.commit()

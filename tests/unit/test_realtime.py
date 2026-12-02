@@ -45,7 +45,7 @@ def test_topic_names_round_trip() -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", ["", "room", "room:", "room:abc", "post:" + str(uuid.uuid7()), 5, None]
+    "bad", ["", "room", "room:", "room:abc", "page:" + str(uuid.uuid7()), 5, None]
 )
 def test_unknown_topics_are_refused(bad: object) -> None:
     assert parse_topic(bad) is None

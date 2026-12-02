@@ -6,7 +6,14 @@ from fastapi import APIRouter, Depends, Path, Query, status
 
 from src.auth.deps import Client, CurrentPrincipal, Db, OptionalPrincipal
 from src.notifications.delivery import deliver_emails
-from src.organizations import deletion, membership, purge, service, verification
+from src.organizations import (
+    deletion,
+    member_admin,
+    membership,
+    purge,
+    service,
+    verification,
+)
 from src.organizations.access import require_member, require_owner, require_permission
 from src.organizations.permissions import (
     APPLICATIONS_REVIEW,
@@ -18,6 +25,7 @@ from src.organizations.schemas import (
     DeletedOrganization,
     JoinRequest,
     MemberPage,
+    MemberRemoveRequest,
     MemberRoleRequest,
     MyOrganization,
     OrganizationCreateRequest,
@@ -189,16 +197,22 @@ def set_member_role(
 ) -> None:
     org = service.load_organization(db, slug)
     require_owner(org, principal.user.id)
-    membership.set_member_role(db, org, principal.user.id, user_id, payload.role)
+    member_admin.set_member_role(
+        db, org, principal.user.id, user_id, payload.role, payload.reason
+    )
 
 
 @router.delete("/{slug}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_member(
-    slug: Slug, user_id: Uuid7, principal: CurrentPrincipal, db: Db
+    slug: Slug,
+    user_id: Uuid7,
+    payload: MemberRemoveRequest,
+    principal: CurrentPrincipal,
+    db: Db,
 ) -> None:
     org = service.load_organization(db, slug)
     require_permission(db, org, principal.user.id, MEMBERS_REMOVE)
-    membership.remove_member(db, org, principal.user.id, user_id)
+    member_admin.remove_member(db, org, principal.user.id, user_id, payload.reason)
 
 
 @router.get("/{slug}/applications")

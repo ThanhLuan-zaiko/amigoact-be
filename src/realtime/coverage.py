@@ -17,16 +17,24 @@ PHASE_4 = "pending: phase 4 (organization profile, certificates, hours)"
 VERIFICATION = "emits: platform.changed on platform:<nil uuid> (the review queue)"
 PLATFORM = (
     "emits: notification.created on the owner user topic, platform.changed on"
-    " platform:<nil uuid>; suspension revokes org topics"
+    " platform:<nil uuid>; suspend and hide send organization.suspended or"
+    " organization.hidden with the reason on each member's and the owner's user"
+    " topic; suspension then revokes org topics"
 )
 PLATFORM_ADMINS = (
-    "emits: platform.changed on platform:<nil uuid>; a revoke also revokes that"
-    " topic from the person"
+    "emits: platform.changed on platform:<nil uuid>; a revoke sends"
+    " platform.revoked with the reason on the person's user topic, then revokes"
+    " that topic from them"
 )
 PLATFORM_TEAM = "emits: platform.changed on platform:<nil uuid>"
 PLATFORM_USERS = (
-    "emits: platform.changed on platform:<nil uuid>; a lock revokes the account's"
-    " user, org, and room topics"
+    "emits: platform.changed on platform:<nil uuid>; a lock sends account.suspended"
+    " with the reason on the account's user topic, then revokes its user, org,"
+    " and room topics"
+)
+POST_GONE = (
+    "emits: post.hidden or post.deleted with the reason on post:<id>, to everyone"
+    " but the moderator (an author deleting their own post sends nothing)"
 )
 MESSAGE = "emits: message.created/updated/deleted on room:<id>"
 NOTIFY_READ = "emits: notification.read/read_all on user:<id>"
@@ -43,13 +51,19 @@ LEAVE = (
     "emits: members.changed or applications.changed, membership.changed,"
     " notification.created/deleted; revokes the person's org and room topics"
 )
+REMOVE = (
+    "emits: organization.removed with the reason, members.changed,"
+    " membership.changed, notification.created; revokes the person's org and"
+    " room topics"
+)
 ROLES = (
     "emits: roles.changed and members.changed on org:<id>, membership.changed on"
     " user:<id> for each holder; a holder who is no longer staff loses org-managers:<id>"
 )
 ROLE = (
     "emits: members.changed on org:<id>, membership.changed on user:<id>;"
-    " a demotion revokes org-managers:<id> and restricted rooms"
+    " a demotion sends organization.demoted with the reason on user:<id>, then"
+    " revokes org-managers:<id> and restricted rooms"
 )
 
 ROUTES: dict[tuple[str, str], str] = {
@@ -100,7 +114,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("PUT", "/organizations/{slug}/roles/order"): ROLES,
     ("PATCH", "/organizations/{slug}/roles/{role_id}"): ROLES,
     ("DELETE", "/organizations/{slug}/roles/{role_id}"): ROLES,
-    ("DELETE", "/organizations/{slug}/members/{user_id}"): LEAVE,
+    ("DELETE", "/organizations/{slug}/members/{user_id}"): REMOVE,
     ("POST", "/organizations"): "none: a new organization has nobody watching yet",
     # Later phases
     ("PATCH", "/organizations/{slug}"): PHASE_4,
@@ -148,9 +162,9 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/appeals/{appeal_id}/reject"): PHASE_3,
     ("POST", "/organizations/{slug}/posts"): PHASE_3,
     ("PATCH", "/posts/{post_id}"): PHASE_3,
-    ("DELETE", "/posts/{post_id}"): PHASE_3,
+    ("DELETE", "/posts/{post_id}"): POST_GONE,
     ("POST", "/posts/{post_id}/comments"): PHASE_3,
-    ("POST", "/posts/{post_id}/hide"): PHASE_3,
+    ("POST", "/posts/{post_id}/hide"): POST_GONE,
     ("POST", "/posts/{post_id}/unhide"): PHASE_3,
     ("POST", "/posts/{post_id}/pin"): PHASE_3,
     ("POST", "/posts/{post_id}/unpin"): PHASE_3,

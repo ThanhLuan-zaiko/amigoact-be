@@ -64,9 +64,11 @@ def test_bootstrap_admin_revokes_the_only_db_admin(
     target = api.register("db-admin")
     grant_platform_admin(target["user"]["id"])
 
-    response = api.client.delete(
+    response = api.client.request(
+        "DELETE",
         f"/platform/admins/{target['user']['id']}",
         headers=bearer(root["tokens"]["access_token"]),
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert response.status_code == 204, response.text
@@ -83,9 +85,11 @@ def test_revoke_between_two_db_admins_stays_allowed(
     grant_platform_admin(actor["user"]["id"])
     grant_platform_admin(target["user"]["id"])
 
-    response = api.client.delete(
+    response = api.client.request(
+        "DELETE",
         f"/platform/admins/{target['user']['id']}",
         headers=bearer(actor["tokens"]["access_token"]),
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert response.status_code == 204, response.text
@@ -120,7 +124,9 @@ def revoke_in_service(
     )
     with Session(app.state.engine) as db:
         try:
-            admin_service.revoke_admin(db, uuid.UUID(target_id), actor, None)
+            admin_service.revoke_admin(
+                db, uuid.UUID(target_id), actor, None, "Ly do kiem duyet"
+            )
         except HTTPException as exc:
             return exc
     return None

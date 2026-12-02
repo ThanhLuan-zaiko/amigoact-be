@@ -79,8 +79,11 @@ def test_paths_reject_text_that_is_not_an_id(api: ApiContext, bearer: Bearer) ->
     headers = owner_headers(api, bearer)
     slug = create(api, headers)["slug"]
 
-    response = api.client.delete(
-        f"/organizations/{slug}/members/not-an-id", headers=headers
+    response = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/not-an-id",
+        headers=headers,
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert response.status_code == 422

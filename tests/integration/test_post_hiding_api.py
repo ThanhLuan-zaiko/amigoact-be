@@ -23,7 +23,11 @@ def test_hide_removes_post_for_everyone_but_managers(
     notice = created(api, owner, slug, kind="announcement", title="An bai")
     api.client.post(f"/posts/{notice['id']}/pin", headers=owner)
 
-    response = api.client.post(f"/posts/{notice['id']}/hide", headers=owner)
+    response = api.client.post(
+        f"/posts/{notice['id']}/hide",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
 
     assert response.status_code == 204
     row = db_row(OrgPost, uuid.UUID(notice["id"]))
@@ -45,7 +49,11 @@ def test_unhide_brings_the_post_back(api: ApiContext, bearer: Bearer) -> None:
     owner, _ = user(api, bearer, "unhown")
     slug = open_org(api, owner)
     notice = created(api, owner, slug, kind="announcement", title="Hien lai")
-    api.client.post(f"/posts/{notice['id']}/hide", headers=owner)
+    api.client.post(
+        f"/posts/{notice['id']}/hide",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
 
     response = api.client.post(f"/posts/{notice['id']}/unhide", headers=owner)
 

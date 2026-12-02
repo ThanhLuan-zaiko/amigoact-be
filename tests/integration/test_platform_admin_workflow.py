@@ -191,7 +191,12 @@ def test_revoke_removes_every_grant_and_names_the_target(
     grant_role(target["id"], "platform_moderator")
     grant_role(target["id"], "platform_admin")
 
-    response = api.client.delete(f"/platform/admins/{target['id']}", headers=admin)
+    response = api.client.request(
+        "DELETE",
+        f"/platform/admins/{target['id']}",
+        headers=admin,
+        json={"reason": "Ly do kiem duyet"},
+    )
     assert response.status_code == 204, response.text
 
     with app.state.engine.begin() as connection:

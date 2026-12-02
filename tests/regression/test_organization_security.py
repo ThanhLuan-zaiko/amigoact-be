@@ -119,11 +119,17 @@ def test_admin_cannot_remove_the_owner_or_another_admin(
             json={"role": "admin"},
         )
 
-    remove_owner = api.client.delete(
-        f"/organizations/{slug}/members/{owner_id}", headers=admin
+    remove_owner = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{owner_id}",
+        headers=admin,
+        json={"reason": "Ly do kiem duyet"},
     )
-    remove_admin = api.client.delete(
-        f"/organizations/{slug}/members/{other_id}", headers=admin
+    remove_admin = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{other_id}",
+        headers=admin,
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert remove_owner.json()["detail"] == "owner_cannot_be_removed"
@@ -160,7 +166,12 @@ def test_removed_member_cannot_rejoin_an_open_organization_directly(
     member, member_id = user(api, bearer, "member")
     slug = create(api, owner)
     api.client.post(f"/organizations/{slug}/join", headers=member, json={})
-    api.client.delete(f"/organizations/{slug}/members/{member_id}", headers=owner)
+    api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{member_id}",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
 
     response = api.client.post(f"/organizations/{slug}/join", headers=member, json={})
 
@@ -182,7 +193,12 @@ def test_removed_admin_loses_the_role_after_coming_back(
         headers=owner,
         json={"role": "admin"},
     )
-    api.client.delete(f"/organizations/{slug}/members/{admin_id}", headers=owner)
+    api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{admin_id}",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
     api.client.post(f"/organizations/{slug}/join", headers=admin, json={})
     api.client.post(
         f"/organizations/{slug}/applications/{admin_id}/approve", headers=owner

@@ -14,10 +14,11 @@ Tài liệu này mô tả khung realtime chung của backend. Code nằm trong [
 
 | Topic | Ai nghe được | Sự kiện |
 | ---- | ---- | ---- |
-| `user:<id>` | Chính người đó. Tự vào khi kết nối, không cần `subscribe` | `notification.*`, `membership.changed`, `rooms.changed` (tin nhắn riêng mới, được thêm vào kênh) |
+| `user:<id>` | Chính người đó. Tự vào khi kết nối, không cần `subscribe` | `notification.*`, `membership.changed`, `rooms.changed` (tin nhắn riêng mới, được thêm vào kênh), `account.suspended` kèm `reason` (tài khoản vừa bị khóa, gửi trước khi cắt topic), `organization.suspended`, `organization.hidden`, `organization.removed` (bị xóa khỏi tổ chức), `organization.demoted` (mất hết quyền quản trị) kèm `org_id`, `slug`, `name`, `reason`; `platform.revoked` kèm `reason` (mất vai trò nền tảng) |
 | `org:<id>` | Thành viên đang hoạt động của tổ chức còn hoạt động | `members.changed`, `rooms.changed` |
 | `org-managers:<id>` | Chủ tổ chức và quản trị viên | `applications.changed` |
 | `room:<id>` | Người đọc được phòng chat (`readable_by`) | `message.created`, `message.updated`, `message.deleted` |
+| `post:<id>` | Người đọc được bài (`load_visible_post`) | `post.hidden`, `post.deleted` kèm `post_id`, `org_id`, `slug`, `reason`; không gửi cho người vừa ẩn hoặc xóa |
 | `platform:00000000-0000-0000-0000-000000000000` | Người có ít nhất một quyền nền tảng. Topic cần một id nên dùng UUID rỗng (`platform_topic()`) | `platform.changed` với `kind` (`organization`, `admin`, `user`, `report`) và `id` |
 
 Topic không có quyền và topic không tồn tại trả cùng một lỗi `topic_not_found`. Topic sai định dạng trả `topic_invalid`.
@@ -53,6 +54,7 @@ db.commit()
 | ---- | ---- |
 | `bus.emit(db, topic, body)` | Trước `commit`. Gửi khi giao dịch commit, bỏ khi rollback |
 | `bus.revoke(db, user_id, topics)` | Trước `commit`, khi một người mất quyền. Socket của họ rời các topic đó và nhận `revoked` |
+| `bus.emit(db, topic, body, skip_user=id)` | Như trên, nhưng không gửi tới socket của người đó (người vừa làm thay đổi). Khóa `_skip` đi kèm body qua `NOTIFY` và bị bỏ trước khi tới socket |
 | `bus.publish(topic, body)` | Sau khi đã commit (ví dụ service tự commit) |
 | `bus.revoke_committed(user_id, topics)` | Như `revoke`, sau khi đã commit |
 
@@ -68,7 +70,7 @@ Socket chỉ kiểm tra quyền lúc `subscribe`, nên mọi thay đổi làm m�
 | Bị hạ từ quản trị xuống thành viên | `org-managers:` và các kênh giới hạn họ không phải thành viên |
 | Bị xóa khỏi kênh giới hạn | Phòng của kênh đó |
 | Bị thu hồi vai trò nền tảng (không phải bootstrap) | `platform:` |
-| Tài khoản bị khóa | `user:` của chính họ, cùng mọi topic của các tổ chức họ đang là thành viên |
+| Tài khoản bị khóa | `user:` của chính họ, cùng mọi topic của các tổ chức họ đang là thành viên. `account.suspended` được gửi trên `user:` ngay trước khi cắt |
 
 ## Nhiều worker
 

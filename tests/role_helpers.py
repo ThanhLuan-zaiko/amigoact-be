@@ -54,7 +54,7 @@ def give(
     return api.client.put(
         f"/organizations/{slug}/members/{user_id}/roles",
         headers=headers,
-        json={"role_ids": list(role_ids)},
+        json={"role_ids": list(role_ids), "reason": "Ly do kiem duyet"},
     )
 
 

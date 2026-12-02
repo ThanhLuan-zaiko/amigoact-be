@@ -9,11 +9,17 @@ from src.models.organizations import Organization
 from src.notifications.events import notify, organization_data
 from src.organizations import signals
 from src.organizations.access import staff_user_ids
+from src.organizations.notices import ORGANIZATION_REMOVED, tell
 from src.organizations.permissions import MEMBERS_REMOVE
 
 
 def member_gone(
-    db: Session, org: Organization, user_id: uuid.UUID, *, removed: bool
+    db: Session,
+    org: Organization,
+    user_id: uuid.UUID,
+    *,
+    removed: bool,
+    reason: str | None = None,
 ) -> None:
     """Cut the person's live topics, update open pages, and tell who needs to know.
 
@@ -23,7 +29,9 @@ def member_gone(
     signals.members_changed(db, org.id)
     signals.membership_changed(db, org.id, user_id)
     if removed:
-        notify(db, user_id, "membership_removed", organization_data(org))
+        tell(db, org, ORGANIZATION_REMOVED, [user_id], reason)
+        data = {**organization_data(org), "reason": reason or ""}
+        notify(db, user_id, "membership_removed", data)
         return
     member = db.get(User, user_id)
     data = {

@@ -198,11 +198,13 @@ def test_owner_promotes_and_demotes_an_admin(api: ApiContext, bearer: Bearer) ->
     locked = api.client.patch(
         f"/organizations/{slug}/members/{owner_id}",
         headers=owner,
-        json={"role": "member"},
+        json={"role": "member", "reason": "Ly do kiem duyet"},
     )
     assert locked.json()["detail"] == "owner_role_locked"
 
-    demoted = api.client.patch(path, headers=owner, json={"role": "member"})
+    demoted = api.client.patch(
+        path, headers=owner, json={"role": "member", "reason": "Ly do kiem duyet"}
+    )
     viewer = api.client.get(f"/organizations/{slug}", headers=member).json()["viewer"]
     assert demoted.status_code == 204
     assert viewer["role"] == "member"
@@ -214,11 +216,17 @@ def test_manager_removes_a_member(api: ApiContext, bearer: Bearer) -> None:
     slug = create(api, owner, "open")
     join(api, slug, member)
 
-    removed = api.client.delete(
-        f"/organizations/{slug}/members/{member_id}", headers=owner
+    removed = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{member_id}",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
     )
-    missing = api.client.delete(
-        f"/organizations/{slug}/members/{member_id}", headers=owner
+    missing = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{member_id}",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert removed.status_code == 204

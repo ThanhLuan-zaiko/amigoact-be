@@ -7,6 +7,10 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from src.realtime.names import ROOM, parse_topic, user_topic
 
+# The key of an event body that names the person not to send it to. It travels through
+# NOTIFY with the body and is removed before the event reaches a socket.
+SKIP = "_skip"
+
 
 class Hub:
     def __init__(self) -> None:
@@ -44,9 +48,13 @@ class Hub:
         return len(self._owners), len(set(self._owners.values())), topics
 
     async def broadcast(self, topic: str, event: dict[str, Any]) -> None:
-        body = {**event, "topic": topic}
+        """An event may name one person to leave out (SKIP), who did the change."""
+        skip = event.get(SKIP)
+        body = {key: value for key, value in event.items() if key != SKIP}
+        body["topic"] = topic
         for socket in list(self._topics.get(topic, ())):
-            await self._send(socket, body)
+            if skip is None or str(self._owners.get(socket)) != skip:
+                await self._send(socket, body)
 
     async def broadcast_except(
         self, topic: str, event: dict[str, Any], user_id: uuid.UUID

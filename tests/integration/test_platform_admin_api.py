@@ -141,8 +141,11 @@ def test_grant_and_revoke_platform_admin(api: ApiContext, bearer: Bearer) -> Non
     assert response.status_code == 201, response.text
     assert response.json()["roles"] == ["platform_moderator"]
 
-    response = api.client.delete(
-        f"/platform/admins/{target['id']}", headers=admin_headers
+    response = api.client.request(
+        "DELETE",
+        f"/platform/admins/{target['id']}",
+        headers=admin_headers,
+        json={"reason": "Ly do kiem duyet"},
     )
     assert response.status_code == 204, response.text
 

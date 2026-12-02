@@ -61,7 +61,9 @@ def attempt_revoke(
         actor = db.scalar(select(User).where(User.email == actor_email))
         assert actor is not None
         try:
-            admin_service.revoke_admin(db, uuid.UUID(target_id), actor, None)
+            admin_service.revoke_admin(
+                db, uuid.UUID(target_id), actor, None, "Ly do kiem duyet"
+            )
         except HTTPException as exc:
             return exc
     return None

@@ -17,7 +17,7 @@ from src.organizations.signals import member_topics
 from src.pagination import count_rows
 from src.platform_admin.access import get_platform_access
 from src.platform_admin.audit import write_audit
-from src.platform_admin.signals import platform_changed
+from src.platform_admin.signals import account_suspended, platform_changed
 from src.platform_admin.user_schemas import (
     PlatformUserDetail,
     PlatformUserMembership,
@@ -213,6 +213,7 @@ def set_suspended(
                 OrganizationMember.status == ACTIVE,
             )
         ).all()
+        account_suspended(db, user.id, text)
         topics = [user_topic(user.id)]
         for org_id in org_ids:
             topics.extend(member_topics(db, org_id, user.id))

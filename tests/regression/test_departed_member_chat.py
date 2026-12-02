@@ -41,7 +41,12 @@ def test_removed_member_stops_hearing_the_room(api: ApiContext, bearer: Bearer) 
     with api.client.websocket_connect(f"/ws/chat?ticket={ticket(api, member)}") as ws:
         ws.send_json({"op": "subscribe", "room_id": room})
         assert ws.receive_json()["op"] == "subscribed"
-        api.client.delete(f"/organizations/{slug}/members/{member_id}", headers=owner)
+        api.client.request(
+            "DELETE",
+            f"/organizations/{slug}/members/{member_id}",
+            headers=owner,
+            json={"reason": "Ly do kiem duyet"},
+        )
         ws.send_json({"op": "ping"})
         frames = []
         while (frame := ws.receive_json()) != {"op": "pong"}:

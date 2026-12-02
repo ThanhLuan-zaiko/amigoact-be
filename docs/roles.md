@@ -70,7 +70,7 @@ Tổ chức tạo trước khi có phân quyền: `schema.sql` xóa các mã `ma
 | PATCH | `/organizations/{slug}/roles/{role_id}` | `roles.update`: `name`, `color`, `permissions`, trường nào không gửi thì giữ nguyên |
 | DELETE | `/organizations/{slug}/roles/{role_id}` | `roles.delete`: 204 |
 | PUT | `/organizations/{slug}/roles/order` | `roles.update`: `role_ids` từ cao xuống thấp, đúng tập vai trò người gọi được phép di chuyển |
-| PUT | `/organizations/{slug}/members/{user_id}/roles` | `roles.assign`: `role_ids` là toàn bộ vai trò mới của thành viên |
+| PUT | `/organizations/{slug}/members/{user_id}/roles` | `roles.assign`: `role_ids` là toàn bộ vai trò mới của thành viên. Nếu thay đổi làm một người đang có quyền mất hết quyền, cần thêm `reason` (5–1000 ký tự, thiếu thì 422 `missing`) và người đó nhận `organization.demoted` |
 
 `GET /organizations/{slug}/members` trả thêm `roles` (id, tên, màu, từ cao xuống thấp). `viewer` của chi tiết tổ chức trả thêm `permissions`.
 

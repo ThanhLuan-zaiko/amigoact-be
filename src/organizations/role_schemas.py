@@ -14,7 +14,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from src.organizations.permissions import CATALOG
-from src.validation import Uuid7, has_letter, single_line
+from src.validation import Reason, Uuid7, has_letter, single_line
 
 MAX_ROLES = 25
 MAX_ROLES_PER_MEMBER = 10
@@ -112,6 +112,8 @@ class MemberRolesRequest(StrictBody):
     """The full set of roles the member should hold. An empty list removes them all."""
 
     role_ids: list[Uuid7] = Field(max_length=MAX_ROLES_PER_MEMBER)
+    # Needed when the change leaves a manager with no permission: they read it at once.
+    reason: Reason | None = None
 
     @field_validator("role_ids")
     @classmethod

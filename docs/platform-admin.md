@@ -92,7 +92,7 @@ Tất cả route nằm dưới `/platform` và cần đăng nhập:
 - `PATCH /platform/organizations/{org_id}/verification`: đặt `legal_status` thành `none`, `pending` hoặc `verified`.
 - `POST /platform/organizations/{org_id}/suspend` và `/unsuspend`: đình chỉ hoặc khôi phục.
 - `POST /platform/organizations/{org_id}/hide` và `/unhide`: ẩn hoặc hiện lại trong danh mục công khai.
-- `GET /platform/admins`, `POST /platform/admins`, `PATCH /platform/admins/{user_id}`, `DELETE /platform/admins/{user_id}`: quản lý vai trò nền tảng.
+- `GET /platform/admins`, `POST /platform/admins`, `PATCH /platform/admins/{user_id}`, `DELETE /platform/admins/{user_id}`: quản lý vai trò nền tảng. `DELETE` bắt buộc `{"reason": "..."}` (5–1000 ký tự), lưu vào nhật ký (`metadata.reason`); người bị thu hồi (trừ quản trị viên bootstrap) nhận `platform.revoked` kèm lý do trên `user:<id>`, trang `/platform` đang mở hiện lý do rồi về trang chủ.
   - `POST` chỉ cấp cho tài khoản active **đã xác minh email** (`platform_email_unverified`), giống điều kiện của quản trị viên bootstrap. Nhận `expires_at` không bắt buộc (có múi giờ): phải ở tương lai (`expires_at_past`) và không quá 366 ngày (`expires_at_too_far`). Grant đã hết hạn của cùng vai trò được thay thế, nên cấp lại sau khi hết hạn không vướng khóa chính.
   - Danh sách trả thêm `last_login_at`. Đổi vai trò giữ nguyên ngày hết hạn sớm nhất của các grant cũ.
   - `PATCH` với `{"role": ...}` thay mọi grant còn hạn của người đó bằng một grant vai trò mới. Không tự đổi vai trò của mình (`platform_cannot_change_self`), đổi sang đúng vai trò đang có trả `platform_role_unchanged`. Hạ một `platform_admin` xuống kiểm duyệt viên chịu cùng lá chắn `platform_last_admin` như thu hồi. Ghi `platform.admin.role_change` với metadata `from`, `to`, `email`.
@@ -121,8 +121,8 @@ Thu hồi vai trò `platform_admin` cuối cùng bị chặn với `platform_las
 
 - Chỉ quản trị nền tảng thay đổi được `legal_status`; chủ tổ chức vẫn không tự đặt trạng thái này.
 - Xác minh (`verified`) cần ít nhất tên pháp lý và một trong hai mã định danh: mã số thuế hoặc số giấy phép. Ràng buộc `organizations_tax_code_verified_uq` vẫn ngăn hai tổ chức verified cùng một mã số thuế; vi phạm trả 409 `tax_code_verified_elsewhere` và không đổi gì.
-- Đình chỉ đặt `organizations.status = 'suspended'`. Như trước, các truy vấn public và membership loader coi tổ chức như không tồn tại. Backend thu hồi các topic realtime của thành viên.
-- Ẩn nền tảng dùng `organizations.platform_hidden`. Chủ tổ chức không nhìn thấy hay sửa cờ này; danh mục công khai loại tổ chức bị ẩn ngay cả khi chủ sở hữu bật `listed_publicly`.
+- Đình chỉ đặt `organizations.status = 'suspended'`. Như trước, các truy vấn public và membership loader coi tổ chức như không tồn tại. Backend thu hồi các topic realtime của thành viên. Ngay trước khi thu hồi, mỗi thành viên đang hoạt động và chủ tổ chức nhận `{"type": "organization.suspended", "org_id", "slug", "name", "reason"}` trên `user:<id>` của mình (cả khi đình chỉ hàng loạt); ai đang mở trang của tổ chức đó thấy lý do trong 5 giây rồi được đưa ra ngoài. Hiện lại và khôi phục không gửi gì.
+- Ẩn nền tảng dùng `organizations.platform_hidden`. Chủ tổ chức không nhìn thấy hay sửa cờ này; danh mục công khai loại tổ chức bị ẩn ngay cả khi chủ sở hữu bật `listed_publicly`. Khi ẩn, thành viên và chủ tổ chức nhận `organization.hidden` (cùng các trường như `organization.suspended`) trên `user:<id>`; ai đang mở trang của tổ chức thấy lý do trong 5 giây rồi hộp thoại tự đóng, họ vẫn ở lại vì trang vẫn mở được. Topic của tổ chức không bị cắt.
 - Các hành động trên tổ chức đã xóa mềm bị từ chối với `organization_deleted`.
 - Đình chỉ và ẩn yêu cầu lý do tối thiểu 5 ký tự. Khôi phục, hiện lại và thay đổi xác minh nhận ghi chú không bắt buộc.
 
@@ -131,7 +131,7 @@ Chủ tổ chức nhận thông báo trong app và email cho xác minh, từ ch�
 ## Khóa tài khoản
 
 - Không tự khóa mình (`platform_cannot_suspend_self`). Không khóa người đang có quyền nền tảng (`platform_user_protected`): thu hồi vai trò trước. Tài khoản đã xóa trả `user_deleted`; khóa lại trả `user_already_suspended`, mở khóa tài khoản không bị khóa trả `user_not_suspended`.
-- Khóa đặt `users.status = 'suspended'`, thu hồi mọi phiên đăng nhập và cắt các topic realtime của người đó. Request tiếp theo với token cũ nhận `account_disabled` hoặc `session_revoked`. Tổ chức họ sở hữu không bị đình chỉ theo; đình chỉ tổ chức là thao tác riêng.
+- Khóa đặt `users.status = 'suspended'`, thu hồi mọi phiên đăng nhập và cắt các topic realtime của người đó. Ngay trước khi cắt, socket đang mở của người đó nhận `{"type": "account.suspended", "reason": "<lý do>"}` trên `user:<id>`; app hiện lý do trong 5 giây rồi đăng xuất. Request tiếp theo với token cũ nhận `account_disabled` hoặc `session_revoked`. Tổ chức họ sở hữu không bị đình chỉ theo; đình chỉ tổ chức là thao tác riêng.
 
 ## Báo cáo vi phạm
 

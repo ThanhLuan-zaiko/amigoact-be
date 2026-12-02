@@ -16,6 +16,8 @@ from src.models.posts import OrgPost
 from src.organizations.access import ACTIVE, Access, get_access
 from src.organizations.permissions import POSTS_MODERATE
 from src.posts.rules import POST_ACTIVE
+from src.posts.signals import POST_HIDDEN, post_gone
+from src.validation import require_reason
 
 
 def sees_hidden(access: Access | None) -> bool:
@@ -32,7 +34,12 @@ def viewer_sees_hidden(
 
 
 def set_hidden(
-    db: Session, post: OrgPost, org: Organization, user_id: uuid.UUID, hidden: bool
+    db: Session,
+    post: OrgPost,
+    org: Organization,
+    user_id: uuid.UUID,
+    hidden: bool,
+    reason: str | None = None,
 ) -> None:
     """Hiding also unpins, so a hidden post never sits at the top of the feed."""
     if not viewer_sees_hidden(db, org, user_id):
@@ -40,6 +47,8 @@ def set_hidden(
     if post.status != POST_ACTIVE:
         raise api_error(status.HTTP_409_CONFLICT, "post_not_published")
     if hidden:
+        if post.hidden_at is None:
+            post_gone(db, post, org, POST_HIDDEN, require_reason(reason), user_id)
         post.hidden_at = post.hidden_at or datetime.now(UTC)
         post.hidden_by = post.hidden_by or user_id
         post.pinned_at = None

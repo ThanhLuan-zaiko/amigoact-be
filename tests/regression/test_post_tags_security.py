@@ -37,7 +37,11 @@ def test_tags_on_drafts_deleted_or_hidden_posts_are_not_suggested(
     hidden = created(api, owner, slug, tags=["Bi an"])
     created(api, owner, slug, tags=["Con song"])
     assert api.client.delete(f"/posts/{gone['id']}", headers=owner).status_code == 204
-    hide = api.client.post(f"/posts/{hidden['id']}/hide", headers=owner)
+    hide = api.client.post(
+        f"/posts/{hidden['id']}/hide",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
     assert hide.status_code == 204
 
     assert _slugs(api, owner, slug) == ["con-song"]

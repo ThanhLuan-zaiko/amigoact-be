@@ -88,5 +88,5 @@ def set_member_roles(
     org = load_organization(db, slug)
     access = require_permission(db, org, principal.user.id, ROLES_ASSIGN)
     return roles.set_member_roles(
-        db, org, access, principal.user.id, user_id, payload.role_ids
+        db, org, access, principal.user.id, user_id, payload.role_ids, payload.reason
     )

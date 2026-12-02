@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Body, Path, Query, status
 
 from src.auth.deps import CurrentPrincipal, Db, OptionalPrincipal
 from src.organizations.service import load_organization
@@ -11,6 +11,8 @@ from src.posts.hiding import set_hidden, viewer_sees_hidden
 from src.posts.rules import TAG_NAME_MAX, TAG_SUGGEST_LIMIT, TAG_SUGGEST_MAX
 from src.posts.schemas import (
     PostCreate,
+    PostDeleteRequest,
+    PostHideRequest,
     PostPage,
     PostResponse,
     PostUpdate,
@@ -135,9 +137,12 @@ def unpin_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
 
 
 @router.post("/posts/{post_id}/hide", status_code=status.HTTP_204_NO_CONTENT)
-def hide_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
+def hide_post(
+    post_id: Uuid7, payload: PostHideRequest, principal: CurrentPrincipal, db: Db
+) -> None:
     post = load_visible_post(db, post_id, principal.user.id)
-    set_hidden(db, post, load_live_org(db, post.org_id), principal.user.id, True)
+    org = load_live_org(db, post.org_id)
+    set_hidden(db, post, org, principal.user.id, True, payload.reason)
 
 
 @router.post("/posts/{post_id}/unhide", status_code=status.HTTP_204_NO_CONTENT)
@@ -147,6 +152,13 @@ def unhide_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
 
 
 @router.delete("/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_post(post_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
+def delete_post(
+    post_id: Uuid7,
+    principal: CurrentPrincipal,
+    db: Db,
+    payload: Annotated[PostDeleteRequest | None, Body()] = None,
+) -> None:
     post = load_visible_post(db, post_id, principal.user.id)
-    service.delete_post(db, post, load_live_org(db, post.org_id), principal.user.id)
+    org = load_live_org(db, post.org_id)
+    reason = payload.reason if payload else None
+    service.delete_post(db, post, org, principal.user.id, reason)

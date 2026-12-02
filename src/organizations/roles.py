@@ -21,7 +21,7 @@ from src.models.organizations import (
     RolePermission,
     UserRole,
 )
-from src.organizations import signals
+from src.organizations import notices, signals
 from src.organizations.access import ACTIVE, Access, get_access, staff_user_ids
 from src.organizations.role_schemas import (
     MAX_ROLES,
@@ -271,6 +271,7 @@ def set_member_roles(
     actor_id: uuid.UUID,
     user_id: uuid.UUID,
     role_ids: list[uuid.UUID],
+    reason: str | None = None,
 ) -> list[MemberRoleBadge]:
     """Replace the roles of a member. Only roles below the caller's own can change."""
     if org.owner_id == user_id:
@@ -278,7 +279,8 @@ def set_member_roles(
     member = db.get(OrganizationMember, (org.id, user_id), with_for_update=True)
     if member is None or member.status != ACTIVE:
         raise api_error(status.HTTP_404_NOT_FOUND, "member_not_found")
-    if not _outranks(access, get_access(db, org, user_id).top_position):
+    before = get_access(db, org, user_id)
+    if not _outranks(access, before.top_position):
         raise api_error(status.HTTP_403_FORBIDDEN, "role_hierarchy")
     roles = {role.id: role for role in _org_roles(db, org.id)}
     if any(role_id not in roles for role_id in role_ids):
@@ -320,6 +322,8 @@ def set_member_roles(
             .on_conflict_do_nothing()
         )
     db.flush()
+    if before.can_manage and user_id not in staff_user_ids(db, org.id):
+        notices.demoted(db, org, user_id, reason)
     _refresh_holders(db, org, {user_id})
     badges = member_role_badges(db, org.id, [user_id])[user_id]
     db.commit()

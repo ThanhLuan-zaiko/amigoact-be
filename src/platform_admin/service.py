@@ -15,6 +15,11 @@ from src.auth.errors import api_error
 from src.models.auth import User
 from src.models.organizations import Organization, OrganizationMember
 from src.notifications.events import notify, organization_data
+from src.organizations.notices import (
+    ORGANIZATION_HIDDEN,
+    ORGANIZATION_SUSPENDED,
+    tell,
+)
 from src.organizations.open_activities import open_activity_count
 from src.organizations.service import _volunteer_hours
 from src.organizations.signals import lose_membership
@@ -156,6 +161,17 @@ def set_verification(
     )
 
 
+def _active_member_ids(db: Session, org: Organization) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(OrganizationMember.user_id).where(
+                OrganizationMember.org_id == org.id,
+                OrganizationMember.status == ACTIVE,
+            )
+        ).all()
+    )
+
+
 def set_suspended(
     db: Session,
     org: Organization,
@@ -171,12 +187,8 @@ def set_suspended(
         raise api_error(status.HTTP_409_CONFLICT, "organization_not_suspended")
     org.status = "suspended" if suspended else ACTIVE
     if suspended:
-        member_ids = db.scalars(
-            select(OrganizationMember.user_id).where(
-                OrganizationMember.org_id == org.id,
-                OrganizationMember.status == ACTIVE,
-            )
-        ).all()
+        member_ids = _active_member_ids(db, org)
+        tell(db, org, ORGANIZATION_SUSPENDED, {*member_ids, org.owner_id}, text)
         for user_id in member_ids:
             lose_membership(db, org.id, user_id)
         notify(
@@ -208,6 +220,8 @@ def set_platform_hidden(
         raise api_error(status.HTTP_409_CONFLICT, code)
     org.platform_hidden = hidden
     if hidden:
+        members = _active_member_ids(db, org)
+        tell(db, org, ORGANIZATION_HIDDEN, {*members, org.owner_id}, text)
         notify(
             db,
             org.owner_id,

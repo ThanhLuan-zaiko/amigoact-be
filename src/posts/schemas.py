@@ -11,7 +11,14 @@ from src.media.focus import Focus
 from src.media.video_info import VideoInfo
 from src.organizations.schemas import StrictRequest
 from src.posts.rules import MEDIA_LIMIT, TAG_LIMIT, TAG_NAME_MAX
-from src.validation import StrictBool, Uuid7, has_letter, multi_line, single_line
+from src.validation import (
+    Reason,
+    StrictBool,
+    Uuid7,
+    has_letter,
+    multi_line,
+    single_line,
+)
 
 PostKind = Literal["announcement", "discussion"]
 Visibility = Literal["public", "members"]
@@ -64,6 +71,18 @@ class PostUpdate(StrictRequest):
     tags: list[TagName] | None = Field(default=None, max_length=TAG_LIMIT)
     media_ids: list[Uuid7] | None = Field(default=None, max_length=MEDIA_LIMIT)
     activity_id: Uuid7 | None = None
+
+
+class PostHideRequest(StrictRequest):
+    """Whoever has the post open reads the reason before it leaves their screen."""
+
+    reason: Reason
+
+
+class PostDeleteRequest(StrictRequest):
+    """Needed when a moderator deletes someone else's published post."""
+
+    reason: Reason | None = None
 
 
 class CommentCreate(StrictRequest):

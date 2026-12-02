@@ -13,7 +13,15 @@ from src.chat.rooms import readable_by
 from src.models.organizations import Organization
 from src.organizations.access import get_access
 from src.organizations.service import live_organization
-from src.realtime.names import ORG, PLATFORM, PLATFORM_ID, ROOM, USER, parse_topic
+from src.realtime.names import (
+    ORG,
+    PLATFORM,
+    PLATFORM_ID,
+    POST,
+    ROOM,
+    USER,
+    parse_topic,
+)
 
 
 def _has_platform_access(db: Session, user_id: uuid.UUID) -> bool:
@@ -23,6 +31,19 @@ def _has_platform_access(db: Session, user_id: uuid.UUID) -> bool:
 
     user = db.get(User, user_id)
     return user is not None and bool(get_platform_access(db, user).permissions)
+
+
+def _can_read_post(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    # Imported here: posts import realtime, so a top-level import would cycle.
+    from fastapi import HTTPException
+
+    from src.posts.visibility import load_visible_post
+
+    try:
+        load_visible_post(db, post_id, user_id)
+    except HTTPException:
+        return False
+    return True
 
 
 def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
@@ -36,6 +57,8 @@ def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
         return readable_by(db, target, user_id)
     if kind == PLATFORM:
         return target == PLATFORM_ID and _has_platform_access(db, user_id)
+    if kind == POST:
+        return _can_read_post(db, target, user_id)
     org = db.scalar(
         select(Organization).where(Organization.id == target, *live_organization())
     )

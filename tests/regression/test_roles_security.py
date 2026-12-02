@@ -94,8 +94,11 @@ def test_a_role_manager_cannot_change_or_remove_a_higher_member(
     give(api, slug, owner, boss_id, admin["id"])
 
     changed = give(api, slug, manager, boss_id)
-    removed = api.client.delete(
-        f"/organizations/{slug}/members/{boss_id}", headers=manager
+    removed = api.client.request(
+        "DELETE",
+        f"/organizations/{slug}/members/{boss_id}",
+        headers=manager,
+        json={"reason": "Ly do kiem duyet"},
     )
 
     assert changed.status_code == 403
@@ -128,7 +131,11 @@ def test_a_plain_member_cannot_touch_roles(api: ApiContext, bearer: Bearer) -> N
         api.client.post(base, headers=plain, json={"name": "Mine"}),
         api.client.patch(f"{base}/{first}", headers=plain, json={"name": "Mine"}),
         api.client.delete(f"{base}/{first}", headers=plain),
-        api.client.put(f"{base}/order", headers=plain, json={"role_ids": [first]}),
+        api.client.put(
+            f"{base}/order",
+            headers=plain,
+            json={"role_ids": [first]},
+        ),
         give(api, slug, plain, plain_id, first),
     ]
 

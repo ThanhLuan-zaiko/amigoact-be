@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import HTTPException, status
-from pydantic import AfterValidator, BeforeValidator, Field, Strict
+from pydantic import AfterValidator, BeforeValidator, Field, Strict, StringConstraints
 from pydantic_core import PydanticCustomError
 
 UUID_V7 = 7
@@ -126,3 +126,19 @@ def validation_failure(errors: dict[str, str], location: str = "body") -> HTTPEx
             for field, code in errors.items()
         ],
     )
+
+
+# Why a moderator took a decision the affected person reads (a lock, a suspension, a
+# hidden post, a removal): 5 to 1000 characters of multi-line text.
+Reason = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=5, max_length=1000),
+    AfterValidator(multi_line),
+]
+
+
+def require_reason(reason: str | None) -> str:
+    """For bodies where the reason is needed only in some cases, checked with the database."""
+    if reason is None:
+        raise validation_failure({"reason": "missing"})
+    return reason

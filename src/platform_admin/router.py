@@ -224,12 +224,13 @@ def change_admin_role(
 @router.delete("/admins/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_admin(
     user_id: Uuid7,
+    payload: ReasonRequest,
     principal: CurrentPrincipal,
     db: Db,
     client: Client,
 ) -> None:
     require_platform_permission(db, principal.user, ADMINS_MANAGE)
-    admins.revoke_admin(db, user_id, principal.user, client.ip)
+    admins.revoke_admin(db, user_id, principal.user, client.ip, payload.reason)
 
 
 @router.get("/audit-logs/summary")

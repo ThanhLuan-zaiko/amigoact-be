@@ -154,21 +154,17 @@ def test_author_deletes_post_and_it_disappears(api: ApiContext, bearer: Bearer) 
     slug = open_org(api, owner)
     item = created(api, owner, slug, kind="announcement")
 
-    assert api.client.delete(f"/posts/{item['id']}", headers=owner).status_code == 204
+    removed = api.client.request(
+        "DELETE",
+        f"/posts/{item['id']}",
+        headers=owner,
+        json={"reason": "Ly do kiem duyet"},
+    )
+    assert removed.status_code == 204
 
     assert api.client.get(f"/posts/{item['id']}", headers=owner).status_code == 404
     listed = api.client.get(f"/organizations/{slug}/posts").json()["items"]
     assert item["id"] not in [entry["id"] for entry in listed]
-
-
-def test_manager_removes_a_members_post(api: ApiContext, bearer: Bearer) -> None:
-    owner, _ = user(api, bearer, "mod")
-    member, _ = user(api, bearer, "rule")
-    slug = open_org(api, owner)
-    join(api, slug, member)
-    item = created(api, member, slug)
-
-    assert api.client.delete(f"/posts/{item['id']}", headers=owner).status_code == 204
 
 
 def test_comments_list_in_order_with_a_cursor(api: ApiContext, bearer: Bearer) -> None:

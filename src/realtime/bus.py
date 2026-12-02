@@ -23,7 +23,7 @@ from sqlalchemy import event, text
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
-from src.realtime.hub import hub
+from src.realtime.hub import SKIP, hub
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +92,18 @@ def deliver_revoke(user_id: uuid.UUID, topics: list[str]) -> None:
         logger.debug("Skipped a live revoke outside the server")
 
 
-def emit(db: Session, topic: str, body: dict[str, Any]) -> None:
-    """Send an event on topic once the caller's transaction commits."""
+def emit(
+    db: Session,
+    topic: str,
+    body: dict[str, Any],
+    skip_user: uuid.UUID | None = None,
+) -> None:
+    """Send an event on topic once the caller's transaction commits.
+
+    skip_user leaves out that person's sockets, for the one who made the change.
+    """
+    if skip_user is not None:
+        body = {**body, SKIP: str(skip_user)}
     db.info.setdefault(_QUEUED, []).append(("emit", topic, body))
     if runtime.engine is not None:
         _notify(db, emit_message(topic, body))

@@ -27,8 +27,9 @@ from src.posts.rules import (
     may_post,
 )
 from src.posts.schemas import PostCreate, PostUpdate
+from src.posts.signals import POST_DELETED, post_gone
 from src.posts.tags import replace_post_tags, resolve_tags
-from src.validation import validation_failure
+from src.validation import require_reason, validation_failure
 
 
 def _forbidden() -> HTTPException:
@@ -174,12 +175,17 @@ def set_pinned(
 
 
 def delete_post(
-    db: Session, post: OrgPost, org: Organization, user_id: uuid.UUID
+    db: Session,
+    post: OrgPost,
+    org: Organization,
+    user_id: uuid.UUID,
+    reason: str | None = None,
 ) -> None:
     """A draft is removed for good. A published post goes to the trash.
 
     A draft was never seen by anyone but its author, so nothing needs keeping. A
-    published post keeps its comments and can be restored by a manager.
+    published post keeps its comments and can be restored by a manager. A moderator
+    deleting someone else's post gives a reason, which open pages of it show.
     """
     if post.status == POST_DRAFT:
         if post.author_id != user_id:
@@ -191,6 +197,8 @@ def delete_post(
         POSTS_MODERATE
     ):
         raise _forbidden()
+    if post.author_id != user_id:
+        post_gone(db, post, org, POST_DELETED, require_reason(reason), user_id)
     post.deleted_at = datetime.now(UTC)
     post.deleted_by = user_id
     post.pinned_at = None

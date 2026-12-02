@@ -60,8 +60,8 @@ Chủ sở hữu không rời được tổ chức và không bị gỡ khỏi t
 | POST | `/organizations/{slug}/join` | Đã đăng nhập |
 | DELETE | `/organizations/{slug}/membership` | Đã đăng nhập: rời hoặc rút yêu cầu |
 | GET | `/organizations/{slug}/members` | Thành viên |
-| PATCH | `/organizations/{slug}/members/{user_id}` | Chủ sở hữu: lối tắt gán hoặc gỡ vai trò `admin` |
-| DELETE | `/organizations/{slug}/members/{user_id}` | `members.remove`, và chỉ với người có vai trò thấp hơn |
+| PATCH | `/organizations/{slug}/members/{user_id}` | Chủ sở hữu: lối tắt gán hoặc gỡ vai trò `admin`. Hạ một quản trị viên xuống thành viên cần `reason` (5–1000 ký tự, thiếu thì 422 `missing`); người đó nhận `organization.demoted` kèm lý do |
+| DELETE | `/organizations/{slug}/members/{user_id}` | `members.remove`, và chỉ với người có vai trò thấp hơn. Body bắt buộc `{"reason": "..."}`; người bị xóa nhận `organization.removed` kèm lý do, và thông báo `membership_removed` có thêm `reason` |
 | GET | `/organizations/{slug}/applications` | `applications.review` |
 | POST | `/organizations/{slug}/applications/{user_id}/approve` | `applications.review` |
 | POST | `/organizations/{slug}/applications/{user_id}/reject` | `applications.review` |

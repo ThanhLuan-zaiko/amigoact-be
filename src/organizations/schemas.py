@@ -20,7 +20,7 @@ from src.auth.schemas import Address, Phone, ShortText, TaxCode, field_errors
 from src.media.focus import CardPicture, Focus
 from src.organizations.gallery_items import MAX_GALLERY_ITEMS
 from src.organizations.role_schemas import MemberRoleBadge
-from src.validation import StrictBool, Uuid7, multi_line, single_line
+from src.validation import Reason, StrictBool, Uuid7, multi_line, single_line
 
 OrgRole = Literal["owner", "admin", "member"]
 OrgType = Literal["organization", "club", "group", "business"]
@@ -162,6 +162,14 @@ class JoinRequest(StrictRequest):
 
 class MemberRoleRequest(StrictRequest):
     role: Literal["admin", "member"]
+    # Needed when an admin becomes a plain member: they read it at once.
+    reason: Reason | None = None
+
+
+class MemberRemoveRequest(StrictRequest):
+    """The removed member reads the reason on the organization's open pages."""
+
+    reason: Reason
 
 
 class OrganizationSummary(BaseModel):

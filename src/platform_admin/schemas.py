@@ -6,13 +6,9 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, StringConstraints
 
-from src.validation import multi_line
+from src.validation import Reason, multi_line
 
-Reason = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=5, max_length=1000),
-    multi_line,
-]
+__all__ = ["Reason"]
 Note = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
