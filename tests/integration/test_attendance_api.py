@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import select
 
 from src.app import app
@@ -100,7 +102,9 @@ def test_qr_scan_counts_at_once(api: ApiContext, bearer: Bearer) -> None:
     assert roster[0]["verified"] is True
     with app.state.engine.connect() as connection:
         used = connection.scalar(
-            select(QrCode.used_count).where(QrCode.code == session["qr_token"])
+            select(QrCode.used_count).where(
+                QrCode.session_id == uuid.UUID(session["id"])
+            )
         )
         results = connection.scalars(
             select(QrScanLog.result).where(QrScanLog.qr_code == session["qr_token"])

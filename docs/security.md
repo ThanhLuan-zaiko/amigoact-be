@@ -29,3 +29,8 @@ Backend chỉ phục vụ server Next.js. Trình duyệt không gọi API HTTP t
 
 - Vẫn nên cho backend chỉ nghe ở mạng nội bộ, và chỉ mở `/ws/chat` qua reverse proxy. Khóa nội bộ là lớp bảo vệ thứ hai khi cổng bị lộ.
 - Đặt `CORS_ORIGINS` bằng địa chỉ frontend thật ở production.
+- Giới hạn tần suất theo IP chỉ đúng khi địa chỉ đến từ chỗ tin được. Chạy uvicorn với `--forwarded-allow-ips` là địa chỉ của server Next.js và của gateway. Next.js chỉ chuyển mục cuối của `X-Forwarded-For` (`lastForwardedFor`), nên nó phải đứng sau một reverse proxy ghi đè header đó bằng địa chỉ thật; gateway của mobile cũng chỉ tin mục cuối khi `TRUST_PROXY=true`. Không đặt cờ thì mọi người dùng chung một địa chỉ, và một người spam là khóa đăng nhập của tất cả. Xem `amigoact-fe/docs/authentication.md`.
+
+## Mã QR điểm danh
+
+Mã QR đổi mỗi 30 giây và được ký bằng HMAC với bí mật của từng phiên, không lưu ở đâu và không rời khỏi server. Xem mục "Mã QR xoay vòng" trong [attendance.md](attendance.md).

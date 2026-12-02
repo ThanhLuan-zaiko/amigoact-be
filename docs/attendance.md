@@ -12,7 +12,7 @@ Hoạt động không có ca vẫn cần một dòng `activity_schedules`, vì `
 
 | Cách | Mã | Kết quả | Vì sao |
 | ---- | ---- | ---- | ---- |
-| Quét QR | Chuỗi bí mật dài trong `qr_codes.code` | Tính ngay, `method = 'qr'` | Người quét phải nhìn thấy màn hình tại chỗ |
+| Quét QR | Mã xoay vòng 30 giây, ký bằng bí mật trong `qr_codes.code` | Tính ngay, `method = 'qr'` | Người quét phải nhìn thấy màn hình tại chỗ, và ảnh chụp cũ hết hạn sau khoảng một phút rưỡi |
 | Nhập mã | 6 ký tự trong `attendance_sessions.qr_code` | Chờ xác nhận, `method = 'manual'`, `verified_by` trống | Mã ngắn có thể bị truyền tay |
 | Ban quản trị điểm danh hộ | Không cần | Tính ngay, `method = 'manual'`, có `verified_by` | Người không có điện thoại |
 
@@ -21,6 +21,20 @@ Hoạt động không có ca vẫn cần một dòng `activity_schedules`, vì `
 - Phiên đã đóng không trả lại mã nữa, và mã cũ không dùng được.
 - Mỗi lần thử đều ghi vào `qr_scan_logs`, kể cả mã sai. Điểm danh giới hạn 30 lần mỗi 15 phút cho mỗi người.
 - Trang QR của frontend vẫn yêu cầu bấm nút, nên xem trước đường link không tự điểm danh.
+
+### Mã QR xoay vòng
+
+Code nằm trong `src/attendance/qr_rotation.py`. Mỗi phiên có một bí mật ngẫu nhiên (`qr_codes.code`, 24 byte) không bao giờ rời khỏi server. Màn hình chỉ hiện mã suy ra từ bí mật đó:
+
+```text
+<session_id base64url>.<số khung>.<HMAC-SHA256(bí mật, "session_id:khung") cắt 16 byte, base64url>
+```
+
+- Khung dài 30 giây (`STEP_SECONDS`), tính theo đồng hồ server. `qr_token` trong `SessionResponse` là mã của khung hiện tại; `qr_rotates_at` là lúc màn hình cần tải lại để lấy mã mới.
+- Một mã được nhận trong khung của nó và 2 khung sau (`GRACE_STEPS`), tức 60 đến 90 giây. Đủ cho người quét xong phải đăng nhập rồi quay lại, nhưng ảnh chụp gửi cho người vắng mặt sẽ hết hạn sau chừng ấy thời gian.
+- Chữ ký sai, khung trong tương lai, hoặc sửa số khung: `checkin_code_invalid` (404). Chữ ký đúng nhưng quá hạn: `checkin_qr_expired` (409), ghi `qr_scan_logs.result = 'expired'`. Phiên đã đóng vẫn báo `checkin_session_closed` trước.
+- Mã không được lưu; so chữ ký bằng `hmac.compare_digest`. Không cần thêm cột hay bảng.
+- Giới hạn: người có mặt vẫn có thể gọi video trực tiếp cho người vắng mặt quét. Muốn chặn tiếp thì cần vị trí hoặc người kiểm tra tại bàn, chưa làm.
 
 ## Giờ tình nguyện
 
@@ -35,7 +49,7 @@ Không kết thúc được khi còn mã nhập tay chưa xác nhận (`attendan
 
 ### Quy tắc tính giờ
 
-Mỗi tổ chức có một quy tắc gồm hệ số và giới hạn giờ mỗi kỳ cho mỗi người. Kỳ là nửa năm theo giờ Việt Nam, ví dụ `2026-H1`. Số giờ được tính bằng giờ gốc nhân hệ số, rồi cắt để tổng trong kỳ không vượt giới hạn. Đổi quy tắc chỉ áp dụng cho lần ghi sau.
+Mỗi tổ chức có một quy tắc gồm hệ số và giới hạn giờ mỗi kỳ cho mỗi người. Kỳ là nửa năm theo giờ Việt Nam, ví dụ `2026-H1`. Số giờ được tính bằng giờ gốc nhân hệ số, rồi cắt để tổng trong kỳ không vượt giới hạn. Đổi quy tắc chỉ áp dụng cho lần ghi sau. Trước khi đọc tổng giờ trong kỳ, việc ghi giờ lấy khóa advisory theo cặp tổ chức và người (`lock_term_totals`, theo thứ tự cố định), nên hai hoạt động kết thúc cùng lúc không thể cùng vượt giới hạn. Điều chỉnh giờ thủ công là quyết định có lý do của ban quản trị, nên không bị cắt theo giới hạn.
 
 ### Sổ cái
 
@@ -61,9 +75,21 @@ Mỗi tổ chức có một quy tắc gồm hệ số và giới hạn giờ m�
 - `attendance` đếm mọi đăng ký của các hoạt động đã kết thúc của tổ chức.
 - Index `hour_ledger_org_idx` trên `(org_id, recorded_at) WHERE status = 'approved'` phục vụ truy vấn này. Database đang chạy chỉ có index khi được tạo tay hoặc sau lần reset tiếp theo.
 
+## Xuất CSV cho tổ chức
+
+Code nằm trong `src/attendance/exports.py` và `export_router.py`; phần dựng CSV dùng chung với quản trị nền tảng nằm ở `src/csv_export.py`. Tệp có BOM để Excel đọc đúng UTF-8, xuống dòng CRLF, và ô nào bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc CR được thêm dấu `'` để bảng tính không chạy nó như công thức. Tiêu đề cột là mã tiếng Anh cố định; giao diện đổi sang tiếng Việt. Mỗi tệp tối đa 5000 dòng. Giống các màn hình, tệp chỉ có họ tên, không có email hay số điện thoại.
+
+| Đường dẫn | Quyền | Cột |
+| ---- | ---- | ---- |
+| `GET /activities/{id}/registrations/export` | `activities.registrations` | `full_name`, `registration_status`, `shift`, `registered_at` (ISO 8601, UTC), `attendance` (`verified`, `pending` hoặc trống), `activity_hours`, `certificate_serial`, `certificate_status` |
+| `GET /organizations/{slug}/hours/export?from=&to=` | `attendance.hours` | `full_name`, `activities`, `awarded_hours`, `adjusted_hours`, `total_hours` |
+
+- Tệp đăng ký liệt kê mọi đăng ký ở mọi trạng thái, cũ trước. `activity_hours` là tổng giờ của người đó ở hoạt động, nên người đăng ký nhiều ca thấy cùng một số ở mỗi dòng.
+- Tệp giờ dùng đúng quy tắc khoảng ngày của `/hours/stats` (ngày theo giờ Việt Nam, thiếu `from` thì lấy dòng đầu tiên, tối đa 36 tháng, sai thì 422). Xếp theo tổng giờ giảm dần, rồi theo tên. Tên tệp mang khoảng ngày, ví dụ `volunteer-hours-20260101-20260630.csv`.
+
 ## Khiếu nại
 
-Sau khi hoạt động bắt đầu, người có đăng ký được duyệt mà chưa có điểm danh hợp lệ có thể gửi khiếu nại kèm lý do. Mỗi người có tối đa một khiếu nại đang chờ cho mỗi hoạt động.
+Sau khi hoạt động bắt đầu, người có đăng ký được duyệt mà chưa có điểm danh hợp lệ có thể gửi khiếu nại kèm lý do. Mỗi người có tối đa một khiếu nại đang chờ cho mỗi hoạt động. Duyệt và từ chối đều khóa dòng hoạt động rồi đọc lại khiếu nại sau khi có khóa, nên hai người duyệt cùng lúc không thể một người duyệt, một người từ chối.
 
 - Chấp nhận: tạo điểm danh đã xác nhận. Nếu hoạt động đã kết thúc thì ghi giờ luôn.
 - Từ chối: không đổi gì.
@@ -86,6 +112,8 @@ Sau khi hoạt động bắt đầu, người có đăng ký được duyệt m�
 | GET | `/hours/mine` | Đã đăng nhập |
 | GET | `/hours/mine/stats?from=&to=&bucket=&org=` | Đã đăng nhập |
 | GET | `/organizations/{slug}/hours/stats?from=&to=&bucket=` | `attendance.hours` |
+| GET | `/organizations/{slug}/hours/export?from=&to=` | `attendance.hours` (CSV) |
+| GET | `/activities/{id}/registrations/export` | `activities.registrations` (CSV) |
 | GET | `/activities/{id}/hours` | Ban quản trị |
 | POST | `/activities/{id}/hour-adjustments` | Ban quản trị |
 | GET, PUT | `/organizations/{slug}/hour-rule` | Ban quản trị |
@@ -99,6 +127,7 @@ Sau khi hoạt động kết thúc, không sửa được điểm danh nữa. Vi
 | `token` | 20 đến 64 ký tự chữ, số, `_`, `-` | `string_pattern_mismatch` |
 | `code` | 6 chữ hoặc số | `string_pattern_mismatch` |
 | `token` và `code` | Gửi đúng một trong hai | `checkin_input_required` |
+| `token` | Đúng dạng mã xoay vòng ở trên | `string_pattern_mismatch` |
 | `minutes` | Từ 5 đến 1440 | `greater_than_equal`, `less_than_equal` |
 | `shift_id` | UUIDv7, bắt buộc khi hoạt động có ca | `uuid_invalid`, `shift_required` |
 | `reason` | 5 đến 1000 ký tự, được xuống dòng | `string_too_short`, `string_too_long`, `text_invalid` |
@@ -118,7 +147,7 @@ Sau khi hoạt động kết thúc, không sửa được điểm danh nữa. Vi
 | ---- | ---- |
 | `checkin_code_invalid`, `attendance_session_not_found`, `record_not_found`, `appeal_not_found`, `hours_not_found` | 404 |
 | `not_registered_for_session` | 403 |
-| `checkin_session_closed`, `session_already_open`, `already_checked_in` | 409 |
+| `checkin_session_closed`, `checkin_qr_expired`, `session_already_open`, `already_checked_in` | 409 |
 | `attendance_pending_review`, `hours_required`, `hours_would_go_negative` | 409 |
 | `appeal_not_allowed`, `appeal_already_pending`, `appeal_not_pending` | 409 |
 

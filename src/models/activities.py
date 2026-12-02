@@ -1,16 +1,29 @@
-"""Activity tables: activities, their shifts, and registrations."""
+"""Activity tables: activities, their shifts, and registrations.
+
+Volunteers and activities are a many-to-many relationship. `Registration` is its
+association object: besides the two keys it carries the shift, the status, the
+review, and the check-in secret. `User.registrations` and `Activity.registrations`
+lead to it, and the proxies `User.activities` and `Activity.participants` skip over it.
+
+The database cascades deletes (ON DELETE CASCADE), so the collections use
+`passive_deletes="all"` and never load or null out child rows themselves.
+"""
 
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import ForeignKey, Numeric, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.models import media, organizations  # noqa: F401  registers the foreign key targets
 from src.models.base import Base
+
+if TYPE_CHECKING:
+    from src.models.auth import User
 
 
 class Activity(Base):
@@ -45,6 +58,17 @@ class Activity(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # Kept current by the set_updated_at trigger, not by the ORM.
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    organization: Mapped[organizations.Organization] = relationship()
+    registrations: Mapped[list[Registration]] = relationship(
+        back_populates="activity",
+        passive_deletes="all",
+        order_by="(Registration.registered_at, Registration.registration_id)",
+    )
+    # Everyone who registered, in any status. Filter registrations to narrow it.
+    participants: AssociationProxy[list[User]] = association_proxy(
+        "registrations", "student"
+    )
 
 
 class ActivitySchedule(Base):
@@ -100,6 +124,13 @@ class Registration(Base):
     checkin_token: Mapped[uuid.UUID]
     registered_at: Mapped[datetime] = mapped_column(server_default=func.now())
     cancelled_at: Mapped[datetime | None]
+
+    activity: Mapped[Activity] = relationship(back_populates="registrations")
+    # reviewed_by also points at users, so the join column is named.
+    student: Mapped[User] = relationship(
+        foreign_keys=[student_id], back_populates="registrations"
+    )
+    slot: Mapped[ActivitySlot | None] = relationship()
 
 
 class RegistrationStatusHistory(Base):

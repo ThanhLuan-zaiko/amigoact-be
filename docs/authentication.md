@@ -143,7 +143,7 @@ Các giá trị đọc từ `.env`:
 ## Triển khai
 
 - **Email:** nếu chưa đặt `SMTP_HOST`, email cùng liên kết bí mật được ghi vào log. Chỉ dùng cách này khi phát triển.
-- **Proxy:** giới hạn theo IP dùng địa chỉ uvicorn nhận được. Nếu chạy sau proxy, đặt `--forwarded-allow-ips` bằng địa chỉ proxy để `X-Forwarded-For` chỉ được tin từ đó.
+- **Proxy:** giới hạn theo IP dùng địa chỉ uvicorn nhận được. Nếu chạy sau proxy, đặt `--forwarded-allow-ips` bằng địa chỉ proxy để `X-Forwarded-For` chỉ được tin từ đó. Frontend chỉ gửi mục cuối của header (xem [security.md](security.md)).
 - **Đổi `JWT_SECRET`:** mọi access token hiện có mất hiệu lực. Người dùng vẫn giữ phiên nhờ refresh token.
 
 ## Kiểm thử

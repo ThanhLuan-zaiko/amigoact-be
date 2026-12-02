@@ -109,7 +109,8 @@ def test_apply_rule(
 
 
 def test_check_in_needs_exactly_one_input() -> None:
-    for body in ({}, {"code": "ABC234", "token": "a" * 32}):
+    token = f"{'A' * 22}.123.{'b' * 22}"
+    for body in ({}, {"code": "ABC234", "token": token}):
         with pytest.raises(ValidationError) as caught:
             CheckInRequest.model_validate(body)
         assert caught.value.errors()[0]["type"] == "checkin_input_required"

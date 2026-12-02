@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from src.activities.schemas import ShiftTitle
+from src.attendance.qr_rotation import TOKEN_PATTERN
 from src.auth.schemas import field_errors
 from src.organizations.schemas import StrictRequest
 from src.validation import StrictDecimal, StrictInt, Uuid7, multi_line
@@ -37,7 +38,8 @@ Reason = Annotated[
 ManualCode = Annotated[
     str, BeforeValidator(normalize_code), Field(pattern=r"^[0-9A-Z]{6}$")
 ]
-QrToken = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{20,64}$")]
+# The rotating token from a scanned QR (see qr_rotation.py).
+QrToken = Annotated[str, Field(pattern=TOKEN_PATTERN)]
 Delta = Annotated[StrictDecimal, Field(ge=-1000, le=1000, decimal_places=2)]
 Multiplier = Annotated[StrictDecimal, Field(ge=Decimal("0.1"), le=10, decimal_places=3)]
 CapHours = Annotated[StrictDecimal, Field(gt=0, le=9999, decimal_places=2)]
@@ -111,7 +113,9 @@ class SessionResponse(BaseModel):
     closes_at: datetime | None
     # Both secrets are left out once the session has closed.
     manual_code: str | None
+    # Changes every 30 seconds. Fetch the session again at qr_rotates_at.
     qr_token: str | None
+    qr_rotates_at: datetime | None
     checked_in_count: int
     pending_count: int
 

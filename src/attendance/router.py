@@ -209,6 +209,8 @@ def approve_appeal(
     activity_service.require_activity_manager(
         db, activity, principal.user.id, ATTENDANCE_APPEALS
     )
+    # Read again under the lock: another reviewer may have resolved it meanwhile.
+    appeal = appeals.load_appeal(db, appeal_id)
     appeals.approve_appeal(
         db, activity, appeal, principal.user.id, payload.registration_id
     )
@@ -217,10 +219,11 @@ def approve_appeal(
 @router.post("/appeals/{appeal_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
 def reject_appeal(appeal_id: Uuid7, principal: CurrentPrincipal, db: Db) -> None:
     appeal = appeals.load_appeal(db, appeal_id)
-    activity = activity_service.load_activity(db, appeal.activity_id)
+    activity = activity_service.load_activity(db, appeal.activity_id, lock=True)
     activity_service.require_activity_manager(
         db, activity, principal.user.id, ATTENDANCE_APPEALS
     )
+    appeal = appeals.load_appeal(db, appeal_id)
     appeals.reject_appeal(db, appeal, principal.user.id)
 
 

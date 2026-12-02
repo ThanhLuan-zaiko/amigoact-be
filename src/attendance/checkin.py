@@ -1,7 +1,8 @@
 """Volunteers checking themselves in, by QR or by typing the session code.
 
-A scanned QR counts at once, because it proves the person can see the screen. A typed
-code can be passed around, so it waits for a manager to confirm it.
+A scanned QR counts at once, because it proves the person can see the screen: its
+token rotates every 30 seconds (qr_rotation.py), so an old photo of it is refused.
+A typed code can be passed around, so it waits for a manager to confirm it.
 """
 
 import uuid
@@ -13,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.activities.rules import APPROVED, ATTENDED, PUBLISHED
+from src.attendance.qr_rotation import Verdict, check, parse
 from src.attendance.rules import session_is_open
 from src.attendance.schemas import CheckInRequest, CheckInResult
 from src.auth.deps import ClientInfo
@@ -75,15 +77,30 @@ def _log_scan(
     db.commit()
 
 
+def _session_for_token(
+    db: Session, token: str, now: datetime
+) -> tuple[AttendanceSession | None, Verdict]:
+    """Find the session a rotating QR token belongs to, and whether it still counts."""
+    parsed = parse(token)
+    if parsed is None:
+        return None, "invalid"
+    secret = db.scalar(
+        select(QrCode.code).where(QrCode.session_id == parsed.session_id)
+    )
+    if secret is None:
+        return None, "invalid"
+    verdict = check(secret, parsed, now)
+    if verdict == "invalid":
+        return None, verdict
+    return db.get(AttendanceSession, parsed.session_id), verdict
+
+
 def _find_session(
     db: Session, payload: CheckInRequest, now: datetime
-) -> AttendanceSession | None:
+) -> tuple[AttendanceSession | None, Verdict]:
     if payload.token is not None:
-        session_id = db.scalar(
-            select(QrCode.session_id).where(QrCode.code == payload.token)
-        )
-        return db.get(AttendanceSession, session_id) if session_id else None
-    return db.scalar(
+        return _session_for_token(db, payload.token, now)
+    session = db.scalar(
         select(AttendanceSession)
         .where(AttendanceSession.qr_code == payload.code)
         .order_by(
@@ -92,6 +109,7 @@ def _find_session(
         )
         .limit(1)
     )
+    return session, "ok" if session else "invalid"
 
 
 def check_in(
@@ -105,7 +123,7 @@ def check_in(
     code = payload.token or payload.code or ""
     uses_qr = payload.token is not None
 
-    session = _find_session(db, payload, now)
+    session, verdict = _find_session(db, payload, now)
     if session is None:
         _log_scan(db, code, user_id, "invalid", client)
         raise api_error(status.HTTP_404_NOT_FOUND, "checkin_code_invalid")
@@ -121,6 +139,10 @@ def check_in(
     ):
         _log_scan(db, code, user_id, "expired", client)
         raise api_error(status.HTTP_409_CONFLICT, "checkin_session_closed")
+    if verdict == "expired":
+        # A genuine QR from more than a minute ago: likely a forwarded photo.
+        _log_scan(db, code, user_id, "expired", client)
+        raise api_error(status.HTTP_409_CONFLICT, "checkin_qr_expired")
 
     registration = registration_for_session(db, session, user_id)
     if registration is None or registration.status not in (APPROVED, ATTENDED):
@@ -150,7 +172,7 @@ def check_in(
     if uses_qr:
         db.execute(
             update(QrCode)
-            .where(QrCode.code == code)
+            .where(QrCode.session_id == session.session_id)
             .values(used_count=QrCode.used_count + 1)
         )
     _log_scan(db, code, user_id, "accepted", client)

@@ -43,7 +43,7 @@ Ai đã đăng nhập cũng đăng ký được, không cần là thành viên t
 
 ### Đồng thời
 
-Mọi thay đổi về chỗ đều khóa dòng hoạt động trước, bằng `load_activity(..., lock=True)`. Vì vậy hai request không thể cùng lấy chỗ cuối. Test `test_last_seat_cannot_be_taken_twice` khóa quy tắc này.
+Mọi thay đổi về chỗ đều khóa dòng hoạt động trước, bằng `load_activity(..., lock=True)`. Vì vậy hai request không thể cùng lấy chỗ cuối. Test `test_last_seat_cannot_be_taken_twice` khóa quy tắc này. Duyệt, từ chối và hủy đăng ký chỉ đọc `activity_id` trước khi khóa, rồi đọc lại đăng ký từ cơ sở dữ liệu (`populate_existing`) sau khi có khóa, nên không bao giờ quyết định dựa trên một bản đã cũ.
 
 ### Lịch sử
 
@@ -52,6 +52,32 @@ Mỗi lần đổi trạng thái đều thêm một dòng `registration_status_h
 ### Mã check-in
 
 `checkin_token` dùng UUIDv4 thay vì UUIDv7. Đây là mã bí mật cho QR ở giai đoạn sau, không phải khóa chính, nên cần hoàn toàn ngẫu nhiên và không lộ thời gian tạo. API chưa trả mã này. Mọi khóa chính vẫn là UUIDv7.
+
+## Mô hình ORM: quan hệ nhiều – nhiều
+
+Tình nguyện viên (`User`) và hoạt động (`Activity`) có quan hệ nhiều – nhiều: một người đăng ký nhiều hoạt động, một hoạt động có nhiều người. Bảng nối `registrations` không chỉ giữ hai khóa mà còn giữ ca, trạng thái, ghi chú duyệt và mã check-in, nên nó được ánh xạ thành **association object** `Registration` thay vì một bảng `secondary` đơn thuần.
+
+```text
+User 1 ──< Registration >── 1 Activity
+           │ status, note, slot_id, checkin_token, registered_at ...
+           └── 0..1 ActivitySlot (ca)
+```
+
+| Thuộc tính | Kiểu | Ý nghĩa |
+| ---- | ---- | ---- |
+| `User.registrations` | `list[Registration]` | Mọi đăng ký của một người, `back_populates="student"` |
+| `Activity.registrations` | `list[Registration]` | Mọi đăng ký của một hoạt động, xếp theo thời gian đăng ký |
+| `Registration.student` / `Registration.activity` | đối tượng | Hai đầu của quan hệ |
+| `Registration.slot` | `ActivitySlot \| None` | Ca, nếu đăng ký theo ca |
+| `User.activities` | association proxy | Đi thẳng tới các hoạt động, bỏ qua `Registration` |
+| `Activity.participants` | association proxy | Đi thẳng tới những người đã đăng ký, ở mọi trạng thái |
+| `Activity.organization` | đối tượng | Tổ chức của hoạt động |
+
+- `registrations` có hai khóa ngoại tới `users` (`student_id` và `reviewed_by`), nên `Registration.student` ghi rõ `foreign_keys=[student_id]`.
+- Schema do `schema.sql` quản lý, xóa theo `ON DELETE CASCADE`. Hai danh sách dùng `passive_deletes="all"`, nên ORM không tự nạp hay gán `NULL` cho đăng ký con khi xóa hoạt động hoặc người dùng.
+- `src/models/__init__.py` nạp `auth`, `media`, `organizations`, `activities` theo thứ tự cố định, để hai phía tìm thấy nhau dù model nào được import trước.
+- Danh sách đăng ký của hoạt động và "đăng ký của tôi" (`src/activities/registration_lists.py`) đi qua các quan hệ này với `joinedload` / `contains_eager`, nên mỗi trang tốn số truy vấn cố định cho phần người, hoạt động, tổ chức và ca.
+- Test: `tests/unit/test_registration_relationships.py` (ánh xạ, không cần DB), `tests/integration/test_registration_relationships_db.py` (đọc dữ liệu API đã ghi), `tests/regression/test_registration_relationship_deletes.py` (xóa dựa vào cascade của DB).
 
 ## Danh sách của tổ chức, bản nháp và thùng rác
 

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import Response
 
 from src.auth.deps import Client, CurrentPrincipal, Db
+from src.csv_export import csv_response
 from src.platform_admin import exports, reports, system, users
 from src.platform_admin.access import require_platform_permission
 from src.platform_admin.params import (
@@ -45,16 +46,6 @@ from src.validation import Uuid7
 router = APIRouter(prefix="/platform", tags=["platform"])
 reports_router = APIRouter(tags=["reports"])
 
-CSV = "text/csv; charset=utf-8"
-
-
-def _csv(body: str, name: str) -> Response:
-    return Response(
-        content=body,
-        media_type=CSV,
-        headers={"Content-Disposition": f'attachment; filename="{name}.csv"'},
-    )
-
 
 @router.get("/organizations/export")
 def export_organizations(
@@ -62,7 +53,7 @@ def export_organizations(
 ) -> Response:
     require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
     body = exports.organizations_csv(db, filters, principal.user, client.ip)
-    return _csv(body, "organizations")
+    return csv_response(body, "organizations")
 
 
 @router.get("/audit-logs/export")
@@ -74,7 +65,7 @@ def export_audit_logs(
 ) -> Response:
     require_platform_permission(db, principal.user, AUDIT_READ)
     body = exports.audit_csv(db, filters, principal.user, client.ip)
-    return _csv(body, "audit-logs")
+    return csv_response(body, "audit-logs")
 
 
 @router.get("/users")

@@ -1,10 +1,15 @@
-"""Lists of registrations, for an activity's managers and for a volunteer."""
+"""Lists of registrations, for an activity's managers and for a volunteer.
+
+Both walk the ORM relationships of the volunteer-activity association
+(`Registration.student`, `Registration.activity`, `Registration.slot`) and load them
+eagerly, so a page costs a fixed number of queries.
+"""
 
 import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from src.activities.queries import waitlist_position
 from src.activities.rules import (
@@ -17,9 +22,8 @@ from src.activities.schemas import (
     MyRegistration,
     RegistrationPage,
 )
-from src.models.activities import Activity, ActivitySlot, Registration
+from src.models.activities import Activity, Registration
 from src.models.attendance import AttendanceAppeal, AttendanceRecord
-from src.models.auth import User
 from src.models.organizations import Organization
 from src.pagination import count_rows
 
@@ -31,16 +35,12 @@ def list_activity_registrations(
     limit: int,
     offset: int,
 ) -> RegistrationPage:
-    query = (
-        select(Registration, User.full_name, ActivitySlot.title)
-        .join(User, User.id == Registration.student_id)
-        .outerjoin(ActivitySlot, ActivitySlot.slot_id == Registration.slot_id)
-        .where(Registration.activity_id == activity_id)
-    )
+    query = select(Registration).where(Registration.activity_id == activity_id)
     if wanted_status:
         query = query.where(Registration.status == wanted_status)
-    rows = db.execute(
-        query.order_by(Registration.registered_at, Registration.registration_id)
+    rows = db.scalars(
+        query.options(joinedload(Registration.student), joinedload(Registration.slot))
+        .order_by(Registration.registered_at, Registration.registration_id)
         .limit(limit + 1)
         .offset(offset)
     ).all()
@@ -49,15 +49,15 @@ def list_activity_registrations(
             ActivityRegistration(
                 id=registration.registration_id,
                 user_id=registration.student_id,
-                full_name=full_name,
+                full_name=registration.student.full_name,
                 status=registration.status,
                 note=registration.note,
                 review_note=registration.review_note,
                 shift_id=registration.slot_id,
-                shift_title=shift_title,
+                shift_title=registration.slot.title if registration.slot else None,
                 registered_at=registration.registered_at,
             )
-            for registration, full_name, shift_title in rows[:limit]
+            for registration in rows[:limit]
         ],
         next_offset=offset + limit if len(rows) > limit else None,
         total=count_rows(db, query),
@@ -92,17 +92,14 @@ def _latest_appeal_status(
 def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistration]:
     """Newest activity first. Deleted activities and organizations drop out."""
     now = datetime.now(UTC)
-    rows = db.execute(
-        select(
-            Registration,
-            Activity,
-            Organization.name,
-            Organization.slug,
-            ActivitySlot.title,
+    registrations = db.scalars(
+        select(Registration)
+        .join(Registration.activity)
+        .join(Activity.organization)
+        .options(
+            contains_eager(Registration.activity).contains_eager(Activity.organization),
+            joinedload(Registration.slot),
         )
-        .join(Activity, Activity.id == Registration.activity_id)
-        .join(Organization, Organization.id == Activity.org_id)
-        .outerjoin(ActivitySlot, ActivitySlot.slot_id == Registration.slot_id)
         .where(
             Registration.student_id == user_id,
             Activity.deleted_at.is_(None),
@@ -112,7 +109,9 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
         .order_by(Activity.start_at.desc(), Registration.registration_id)
     ).all()
     items = []
-    for registration, activity, org_name, org_slug, shift_title in rows:
+    for registration in registrations:
+        activity = registration.activity
+        shift_title = registration.slot.title if registration.slot else None
         attendance = _attendance_state(db, registration.registration_id)
         appeal_status = _latest_appeal_status(db, activity.id, user_id)
         items.append(
@@ -143,8 +142,8 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
                 activity_status=activity.status,
                 start_at=activity.start_at,
                 location=activity.location,
-                organization_name=org_name,
-                organization_slug=org_slug,
+                organization_name=activity.organization.name,
+                organization_slug=activity.organization.slug,
             )
         )
     return items

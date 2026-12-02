@@ -2,12 +2,17 @@
 
 import uuid
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, CITEXT
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.models.base import Base
+
+if TYPE_CHECKING:
+    from src.models.activities import Activity, Registration
 
 
 class User(Base):
@@ -43,6 +48,16 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # Kept current by the set_updated_at trigger, not by the ORM.
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    # The volunteer side of the many-to-many with activities (see models/activities.py).
+    registrations: Mapped[list[Registration]] = relationship(
+        foreign_keys="Registration.student_id",
+        back_populates="student",
+        passive_deletes="all",
+    )
+    activities: AssociationProxy[list[Activity]] = association_proxy(
+        "registrations", "activity"
+    )
 
 
 class AuthRefreshToken(Base):

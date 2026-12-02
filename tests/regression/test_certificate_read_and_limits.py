@@ -1,8 +1,11 @@
 """Reading one template stays with managers, and the public lookup is rate limited."""
 
+import time
 import uuid
+from datetime import UTC, datetime
 
-from src.certificates.router import VERIFY_LIMIT
+from src.auth.rate_limit import seconds_until_reset
+from src.certificates.router import VERIFY_LIMIT, VERIFY_WINDOW
 from tests.activity_helpers import Bearer, make_org, user
 from tests.conftest import ApiContext
 
@@ -38,8 +41,17 @@ def test_unknown_or_malformed_template_id(api: ApiContext, bearer: Bearer) -> No
     assert malformed.status_code == 422
 
 
+def wait_for_fresh_window(window_seconds: int, needed_seconds: int) -> None:
+    """Start the burst early in a fixed window, so it cannot be split over two."""
+    left = seconds_until_reset(datetime.now(UTC), window_seconds)
+    if left < needed_seconds:
+        time.sleep(left + 0.1)
+
+
 def test_public_lookup_is_rate_limited_per_client(api: ApiContext) -> None:
+    # Regression guard: this test failed when its requests crossed a minute boundary.
     path = "/certificates/verify/AMG-AAAA-AAAA-AAAA"
+    wait_for_fresh_window(VERIFY_WINDOW, needed_seconds=20)
     for _ in range(VERIFY_LIMIT):
         assert api.client.get(path).status_code == 404
 

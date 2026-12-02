@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from src.activities.rules import PUBLISHED
+from src.attendance.qr_rotation import issue
 from src.attendance.rules import new_manual_code, new_qr_token, session_is_open
 from src.attendance.schemas import SessionCreateRequest, SessionResponse
 from src.auth.errors import api_error
@@ -115,6 +116,7 @@ def create_session(
     db.flush()
     db.add(
         QrCode(
+            # The session's QR secret. Screens show tokens derived from it.
             code=new_qr_token(),
             session_id=session.session_id,
             schedule_id=schedule.id,
@@ -146,13 +148,16 @@ def session_response(db: Session, session: AttendanceSession) -> SessionResponse
     slot = db.scalar(
         select(ActivitySlot).where(ActivitySlot.schedule_id == session.schedule_id)
     )
+    now = datetime.now(UTC)
     is_open = session_is_open(
-        status=session.status,
-        closes_at=session.closes_at,
-        now=datetime.now(UTC),
+        status=session.status, closes_at=session.closes_at, now=now
     )
-    token = db.scalar(
+    secret = db.scalar(
         select(QrCode.code).where(QrCode.session_id == session.session_id)
+    )
+    # The secret itself never leaves the server; the screen shows a rotating token.
+    token, rotates_at = (
+        issue(secret, session.session_id, now) if is_open and secret else (None, None)
     )
     return SessionResponse(
         id=session.session_id,
@@ -163,7 +168,8 @@ def session_response(db: Session, session: AttendanceSession) -> SessionResponse
         opens_at=session.opens_at,
         closes_at=session.closes_at,
         manual_code=session.qr_code if is_open else None,
-        qr_token=token if is_open else None,
+        qr_token=token,
+        qr_rotates_at=rotates_at,
         checked_in_count=_count_records(db, session.session_id, verified=True),
         pending_count=_count_records(db, session.session_id, verified=False),
     )

@@ -126,7 +126,8 @@ def list_appeals(
 
 
 def load_appeal(db: Session, appeal_id: uuid.UUID) -> AttendanceAppeal:
-    appeal = db.get(AttendanceAppeal, appeal_id)
+    """Always read the row again, so a copy cached before a lock is never trusted."""
+    appeal = db.get(AttendanceAppeal, appeal_id, populate_existing=True)
     if appeal is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "appeal_not_found")
     return appeal

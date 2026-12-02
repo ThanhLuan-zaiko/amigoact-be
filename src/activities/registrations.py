@@ -241,14 +241,28 @@ def register(
 
 
 def _load_registration(db: Session, registration_id: uuid.UUID) -> Registration:
-    registration = db.get(Registration, registration_id)
+    """Read the row again from the database, never from the session's cache.
+
+    Callers lock the activity first. A copy cached before that lock could hold a
+    status that another request has changed since, such as a cancel committed while
+    this request waited, and acting on it would overwrite that change.
+    """
+    registration = db.get(Registration, registration_id, populate_existing=True)
     if registration is None:
         raise api_error(status.HTTP_404_NOT_FOUND, "registration_not_found")
     return registration
 
 
 def activity_id_of(db: Session, registration_id: uuid.UUID) -> uuid.UUID:
-    return _load_registration(db, registration_id).activity_id
+    """Read only the activity id, so no copy of the row is cached before the lock."""
+    activity_id = db.scalar(
+        select(Registration.activity_id).where(
+            Registration.registration_id == registration_id
+        )
+    )
+    if activity_id is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "registration_not_found")
+    return activity_id
 
 
 def cancel_registration(

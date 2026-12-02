@@ -1,6 +1,8 @@
 """The volunteer hour ledger. It only grows: corrections are new rows."""
 
+import hashlib
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -50,6 +52,25 @@ def _org_rule(db: Session, org_id: uuid.UUID) -> HourRule | None:
     )
 
 
+def term_lock_key(org_id: uuid.UUID, student_id: uuid.UUID) -> int:
+    """A stable signed 64-bit key for one volunteer's hours in one organization."""
+    digest = hashlib.sha256(f"hours:{org_id}:{student_id}".encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+def lock_term_totals(
+    db: Session, org_id: uuid.UUID, student_ids: Iterable[uuid.UUID]
+) -> None:
+    """Serialize awards for these volunteers until the transaction ends.
+
+    Two activities of one organization can end at the same time. Each locks only its
+    own row, so without this both would read the same term total and together pass
+    the cap. Keys are taken in a fixed order, so two awards never wait on each other.
+    """
+    for key in sorted({term_lock_key(org_id, student) for student in student_ids}):
+        db.execute(select(func.pg_advisory_xact_lock(key)))
+
+
 def _hours_in_term(
     db: Session, org_id: uuid.UUID, student_id: uuid.UUID, term: str
 ) -> Decimal:
@@ -89,6 +110,7 @@ def award_registration(
     )
     if already is not None:
         return
+    lock_term_totals(db, activity.org_id, [registration.student_id])
     term = term_of(activity.start_at)
     rule = _org_rule(db, activity.org_id)
     hours = apply_rule(
@@ -147,6 +169,7 @@ def award_for_completion(db: Session, activity: Activity, actor_id: uuid.UUID) -
         )
         .order_by(Registration.registration_id)
     ).all()
+    lock_term_totals(db, activity.org_id, [r.student_id for r in registrations])
     for registration in registrations:
         award_registration(db, activity, registration, actor_id)
 

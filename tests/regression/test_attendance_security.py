@@ -1,9 +1,11 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from src.attendance.qr_rotation import issue
 from tests.activity_helpers import (
     Bearer,
     first_error,
@@ -53,11 +55,15 @@ def test_closed_session_refuses_check_in(api: ApiContext, bearer: Bearer) -> Non
 def test_unknown_codes_are_refused(api: ApiContext, bearer: Bearer) -> None:
     volunteer, _ = user(api, bearer, "volunteer")
 
-    by_qr = check_in(api, volunteer, token="x" * 32)
+    # Well formed, but signed with a secret that is not any session's.
+    forged, _ = issue("not-the-session-secret", uuid.uuid7(), datetime.now(UTC))
+    by_qr = check_in(api, volunteer, token=forged)
     by_code = check_in(api, volunteer, code="ZZZZZZ")
+    malformed = check_in(api, volunteer, token="x" * 32)
 
     assert by_qr.json()["detail"] == "checkin_code_invalid"
     assert by_code.json()["detail"] == "checkin_code_invalid"
+    assert malformed.status_code == 422
 
 
 def test_check_in_requires_a_login(api: ApiContext) -> None:

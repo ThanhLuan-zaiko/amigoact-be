@@ -1,25 +1,16 @@
-"""CSV exports of the organization list and the audit log.
+"""CSV exports of the organization list and the audit log (see src/csv_export.py)."""
 
-Headers are stable English codes; the interface translates them. Values that a
-spreadsheet would read as a formula are prefixed with a quote.
-"""
-
-import csv
-import io
 import json
-from collections.abc import Iterable, Sequence
-from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from src.csv_export import csv_text
 from src.models.auth import User
 from src.platform_admin.audit import audit_items, audit_query, write_audit
 from src.platform_admin.params import AuditFilterParams
 from src.platform_admin.queries import OrgFilters, filtered_query, org_counts
 
 EXPORT_LIMIT = 5000
-BOM = chr(0xFEFF)
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 ORG_COLUMNS = (
     "name",
@@ -46,29 +37,6 @@ AUDIT_COLUMNS = (
     "ip",
     "details",
 )
-
-Cell = str | int | float | datetime | None
-
-
-def safe_cell(value: Cell) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, datetime):
-        return value.isoformat()
-    text = str(value)
-    if text.startswith(FORMULA_START):
-        return f"'{text}"
-    return text
-
-
-def csv_text(columns: Sequence[str], rows: Iterable[Sequence[Cell]]) -> str:
-    """A CSV document with a byte order mark, so spreadsheets read it as UTF-8."""
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\r\n")
-    writer.writerow(columns)
-    for row in rows:
-        writer.writerow([safe_cell(value) for value in row])
-    return BOM + buffer.getvalue()
 
 
 def _record(db: Session, actor: User, kind: str, rows: int, ip: str | None) -> None:
