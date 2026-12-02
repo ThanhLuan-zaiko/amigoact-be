@@ -6,7 +6,10 @@ USER = "user"
 ORG = "org"
 MANAGERS = "org-managers"
 ROOM = "room"
-KINDS = (USER, ORG, MANAGERS, ROOM)
+PLATFORM = "platform"
+KINDS = (USER, ORG, MANAGERS, ROOM, PLATFORM)
+# The platform team shares one topic. Topics carry an id, so it uses the nil UUID.
+PLATFORM_ID = uuid.UUID(int=0)
 
 
 def user_topic(user_id: uuid.UUID) -> str:
@@ -27,6 +30,11 @@ def managers_topic(org_id: uuid.UUID) -> str:
 def room_topic(room_id: uuid.UUID) -> str:
     """A chat room: the organization room, a channel, or a direct message."""
     return f"{ROOM}:{room_id}"
+
+
+def platform_topic() -> str:
+    """Everyone with a platform permission: moderation queues and totals."""
+    return f"{PLATFORM}:{PLATFORM_ID}"
 
 
 def parse_topic(topic: object) -> tuple[str, uuid.UUID] | None:

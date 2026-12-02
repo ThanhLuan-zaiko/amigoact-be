@@ -479,7 +479,12 @@ INSERT INTO permissions (code, module, description) VALUES
     ('platform.organizations.hide',    'platform', 'Hide and unhide organizations in the public directory'),
     ('platform.admins.read',           'platform', 'Read the platform administrator roster'),
     ('platform.admins.manage',         'platform', 'Grant and revoke platform roles'),
-    ('platform.audit.read',            'platform', 'Read the platform audit log')
+    ('platform.audit.read',            'platform', 'Read the platform audit log'),
+    ('platform.users.read',            'platform', 'Search accounts and read their memberships'),
+    ('platform.users.suspend',         'platform', 'Lock and unlock accounts'),
+    ('platform.reports.read',          'platform', 'Read reports about organizations and posts'),
+    ('platform.reports.manage',        'platform', 'Resolve or dismiss reports'),
+    ('platform.system.read',           'platform', 'Read system health')
 ON CONFLICT (code) DO NOTHING;
 
 -- System platform roles. org_id NULL marks them as system roles; ids come from uuid.uuid7-shaped constants.
@@ -500,7 +505,12 @@ JOIN permissions p ON p.code IN (
     'platform.organizations.hide',
     'platform.admins.read',
     'platform.admins.manage',
-    'platform.audit.read'
+    'platform.audit.read',
+    'platform.users.read',
+    'platform.users.suspend',
+    'platform.reports.read',
+    'platform.reports.manage',
+    'platform.system.read'
 )
 WHERE r.org_id IS NULL AND r.code = 'platform_admin'
 ON CONFLICT DO NOTHING;
@@ -513,7 +523,10 @@ JOIN permissions p ON p.code IN (
     'platform.organizations.verify',
     'platform.organizations.suspend',
     'platform.organizations.hide',
-    'platform.audit.read'
+    'platform.audit.read',
+    'platform.users.read',
+    'platform.reports.read',
+    'platform.reports.manage'
 )
 WHERE r.org_id IS NULL AND r.code = 'platform_moderator'
 ON CONFLICT DO NOTHING;
@@ -566,6 +579,29 @@ CREATE TABLE IF NOT EXISTS access_audit_logs (
 CREATE INDEX IF NOT EXISTS access_audit_logs_org_idx      ON access_audit_logs (org_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS access_audit_logs_resource_idx ON access_audit_logs (resource_id, occurred_at DESC)
     WHERE resource_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS access_audit_logs_time_idx ON access_audit_logs (occurred_at DESC);
+
+-- Reports people file about an organization or a post; the platform team works the open queue.
+-- target_id has no FK because it points at different tables; org_id keeps the context.
+CREATE TABLE IF NOT EXISTS content_reports (
+    id               uuid PRIMARY KEY,
+    reporter_id      uuid REFERENCES users(id) ON DELETE SET NULL,
+    target_type      text NOT NULL CHECK (target_type IN ('organization', 'post')),
+    target_id        uuid NOT NULL,
+    org_id           uuid REFERENCES organizations(id) ON DELETE SET NULL,
+    reason           text NOT NULL
+                     CHECK (reason IN ('spam', 'scam', 'harassment', 'inappropriate', 'misinformation', 'other')),
+    details          text,
+    status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+    resolution_note  text,
+    handled_by       uuid REFERENCES users(id) ON DELETE SET NULL,
+    handled_at       timestamptz,
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS content_reports_open_uq
+    ON content_reports (reporter_id, target_type, target_id) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS content_reports_queue_idx ON content_reports (status, created_at);
+CREATE INDEX IF NOT EXISTS content_reports_target_idx ON content_reports (target_type, target_id);
 
 -- -----------------------------------------------------------------------------
 -- 4. STUDENT PROFILES & SKILLS

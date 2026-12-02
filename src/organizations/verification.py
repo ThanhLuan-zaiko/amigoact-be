@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from src.auth.errors import api_error
 from src.models.organizations import Organization
 from src.platform_admin.audit import write_audit
+from src.platform_admin.signals import platform_changed
 
 LEGAL_IDENTITY = ("legal_name", "tax_code", "license_number")
 
@@ -46,6 +47,8 @@ def _audit(
         ip=ip,
         metadata=metadata,
     )
+    # The platform verification queue changed.
+    platform_changed(db, "organization", org.id)
 
 
 def reset_if_identity_changes(

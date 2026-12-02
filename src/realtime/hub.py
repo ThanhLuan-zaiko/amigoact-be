@@ -38,6 +38,11 @@ class Hub:
     def is_online(self, user_id: uuid.UUID) -> bool:
         return self.has_listeners(user_topic(user_id))
 
+    def counts(self) -> tuple[int, int, int]:
+        """Open sockets, distinct people, and topics with listeners in this process."""
+        topics = sum(1 for listeners in self._topics.values() if listeners)
+        return len(self._owners), len(set(self._owners.values())), topics
+
     async def broadcast(self, topic: str, event: dict[str, Any]) -> None:
         body = {**event, "topic": topic}
         for socket in list(self._topics.get(topic, ())):

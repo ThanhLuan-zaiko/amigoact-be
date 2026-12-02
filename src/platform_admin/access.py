@@ -2,7 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import status
 from sqlalchemy import func, or_, select
@@ -12,7 +12,7 @@ from src.auth.errors import api_error
 from src.config import get_platform_settings
 from src.models.auth import User
 from src.models.organizations import Role, RolePermission
-from src.models.platform import PlatformUserRole
+from src.models.platform import AccessAuditLog, PlatformUserRole
 from src.platform_admin.permissions import ADMIN_ROLE, ROLE_CODES
 
 
@@ -86,11 +86,46 @@ def get_platform_access(db: Session, user: User) -> PlatformAccess:
     )
 
 
+DENIED_ACTION = "platform.access.denied"
+# One denied row per person and permission in this window, so a page that keeps
+# retrying cannot flood the log.
+DENIED_WINDOW = timedelta(minutes=10)
+
+
+def _record_denied(db: Session, user: User, permission: str) -> None:
+    """Log a refused platform call. Only the permission code is stored."""
+    from src.platform_admin.audit import write_audit
+
+    since = datetime.now(UTC) - DENIED_WINDOW
+    recent = db.scalar(
+        select(AccessAuditLog.log_id)
+        .where(
+            AccessAuditLog.actor_id == user.id,
+            AccessAuditLog.action == DENIED_ACTION,
+            AccessAuditLog.occurred_at >= since,
+            AccessAuditLog.metadata_json["permission"].astext == permission,
+        )
+        .limit(1)
+    )
+    if recent is not None:
+        return
+    write_audit(
+        db,
+        actor_id=user.id,
+        action=DENIED_ACTION,
+        result="denied",
+        metadata={"permission": permission},
+    )
+    # The request fails right after this, so the row is saved on its own.
+    db.commit()
+
+
 def require_platform_permission(
     db: Session, user: User, permission: str
 ) -> PlatformAccess:
     access = get_platform_access(db, user)
     if not access.has(permission):
+        _record_denied(db, user, permission)
         raise api_error(status.HTTP_403_FORBIDDEN, "platform_forbidden")
     return access
 

@@ -41,3 +41,26 @@ class AccessAuditLog(Base):
     result: Mapped[str]
     ip: Mapped[str | None]
     metadata_json: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSONB)
+
+
+class ContentReport(Base):
+    __tablename__ = "content_reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    target_type: Mapped[str]
+    target_id: Mapped[uuid.UUID]
+    org_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="SET NULL")
+    )
+    reason: Mapped[str]
+    details: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="open")
+    resolution_note: Mapped[str | None]
+    handled_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    handled_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

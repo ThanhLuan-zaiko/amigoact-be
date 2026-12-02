@@ -22,7 +22,7 @@ from src.models.auth import AuthRateLimit, User
 from src.models.chat import OrgRoomMessage
 from src.models.media import MediaAsset
 from src.models.organizations import Organization
-from src.models.platform import AccessAuditLog
+from src.models.platform import AccessAuditLog, ContentReport
 from src.models.posts import OrgPost, PostComment
 
 PASSWORD = "Correct-Horse-7-Battery"
@@ -104,6 +104,19 @@ def api() -> Iterator[ApiContext]:
             user_ids = connection.scalars(
                 select(User.id).where(User.email.like(f"%{tag}%"))
             ).all()
+            # Reports keep their row when people or organizations go (SET NULL).
+            connection.execute(
+                delete(ContentReport).where(
+                    or_(
+                        ContentReport.reporter_id.in_(user_ids),
+                        ContentReport.org_id.in_(
+                            select(Organization.id).where(
+                                Organization.owner_id.in_(user_ids)
+                            )
+                        ),
+                    )
+                )
+            )
             # Registrations go before their shifts, because slot_id is RESTRICT.
             org_ids = select(Organization.id).where(Organization.owner_id.in_(user_ids))
             activity_ids = select(Activity.id).where(Activity.org_id.in_(org_ids))
@@ -124,6 +137,7 @@ def api() -> Iterator[ApiContext]:
                             "activity-register",
                             "checkin",
                             "media-upload",
+                            "report",
                         )
                         for user_id in user_ids
                     )

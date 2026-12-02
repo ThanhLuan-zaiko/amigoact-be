@@ -18,6 +18,7 @@ Tài liệu này mô tả khung realtime chung của backend. Code nằm trong [
 | `org:<id>` | Thành viên đang hoạt động của tổ chức còn hoạt động | `members.changed`, `rooms.changed` |
 | `org-managers:<id>` | Chủ tổ chức và quản trị viên | `applications.changed` |
 | `room:<id>` | Người đọc được phòng chat (`readable_by`) | `message.created`, `message.updated`, `message.deleted` |
+| `platform:00000000-0000-0000-0000-000000000000` | Người có ít nhất một quyền nền tảng. Topic cần một id nên dùng UUID rỗng (`platform_topic()`) | `platform.changed` với `kind` (`organization`, `admin`, `user`, `report`) và `id` |
 
 Topic không có quyền và topic không tồn tại trả cùng một lỗi `topic_not_found`. Topic sai định dạng trả `topic_invalid`.
 
@@ -66,6 +67,8 @@ Socket chỉ kiểm tra quyền lúc `subscribe`, nên mọi thay đổi làm m�
 | Tự rời hoặc bị xóa khỏi tổ chức | `org:`, `org-managers:`, phòng chung, mọi kênh, tin nhắn riêng của người đó trong tổ chức |
 | Bị hạ từ quản trị xuống thành viên | `org-managers:` và các kênh giới hạn họ không phải thành viên |
 | Bị xóa khỏi kênh giới hạn | Phòng của kênh đó |
+| Bị thu hồi vai trò nền tảng (không phải bootstrap) | `platform:` |
+| Tài khoản bị khóa | `user:` của chính họ, cùng mọi topic của các tổ chức họ đang là thành viên |
 
 ## Nhiều worker
 

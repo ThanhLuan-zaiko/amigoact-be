@@ -2,14 +2,16 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from src.models.activities import Activity
 from src.models.auth import User
 from src.models.organizations import Organization, OrganizationMember
+from src.models.platform import ContentReport
 from src.models.posts import OrgPost
 from src.pagination import count_rows
 from src.platform_admin.schemas import (
@@ -19,6 +21,7 @@ from src.platform_admin.schemas import (
 )
 
 ACTIVE = "active"
+VIETNAM = timedelta(hours=7)
 
 
 @dataclass(frozen=True)
@@ -82,51 +85,101 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def list_organizations(
-    db: Session,
-    *,
-    search: str | None,
-    state: str,
-    legal_status: str,
-    visibility: str,
-    limit: int,
-    offset: int,
-) -> PlatformOrganizationPage:
+@dataclass(frozen=True)
+class OrgFilters:
+    search: str | None = None
+    state: str = "all"
+    legal_status: str = "all"
+    visibility: str = "all"
+    org_type: str = "all"
+    created_from: date | None = None
+    created_to: date | None = None
+    sort: str = "created_at"
+    direction: str = "desc"
+
+
+def vietnam_day_start(day: date) -> datetime:
+    """The UTC instant where a Vietnam calendar day begins."""
+    return datetime.combine(day, time.min, tzinfo=UTC) - VIETNAM
+
+
+def _count_of(model: Any, *where: Any) -> Any:
+    return (
+        select(func.count())
+        .select_from(model)
+        .where(*where)
+        .correlate(Organization)
+        .scalar_subquery()
+    )
+
+
+def _sort_column(key: str) -> Any:
+    if key == "name":
+        return func.lower(Organization.name)
+    if key == "member_count":
+        return _count_of(
+            OrganizationMember,
+            OrganizationMember.org_id == Organization.id,
+            OrganizationMember.status == ACTIVE,
+        )
+    if key == "activity_count":
+        return _count_of(
+            Activity,
+            Activity.org_id == Organization.id,
+            Activity.deleted_at.is_(None),
+            Activity.status != "draft",
+        )
+    if key == "verified_at":
+        return Organization.verified_at
+    return Organization.created_at
+
+
+def filtered_query(filters: OrgFilters) -> Select[Organization, User]:
+    """Organizations with their owner, filtered and sorted, before paging."""
     query = select(Organization, User).join(User, User.id == Organization.owner_id)
-    if state == "active":
-        query = query.where(
-            Organization.deleted_at.is_(None), Organization.status == ACTIVE
-        )
-    elif state == "suspended":
-        query = query.where(
-            Organization.deleted_at.is_(None), Organization.status == "suspended"
-        )
-    elif state == "deleted":
+    live = Organization.deleted_at.is_(None)
+    if filters.state == "active":
+        query = query.where(live, Organization.status == ACTIVE)
+    elif filters.state == "suspended":
+        query = query.where(live, Organization.status == "suspended")
+    elif filters.state == "deleted":
         query = query.where(Organization.deleted_at.is_not(None))
-    if legal_status != "all":
-        query = query.where(Organization.legal_status == legal_status)
+    if filters.legal_status != "all":
+        query = query.where(Organization.legal_status == filters.legal_status)
+    if filters.org_type != "all":
+        query = query.where(Organization.org_type == filters.org_type)
     # "hidden" is the platform's decision, "unlisted" the owner's own choice.
-    if visibility == "hidden":
-        query = query.where(Organization.platform_hidden.is_(True))
-    elif visibility == "unlisted":
-        query = query.where(
-            Organization.platform_hidden.is_(False),
-            Organization.listed_publicly.is_(False),
-        )
-    elif visibility == "public":
-        query = query.where(
-            Organization.platform_hidden.is_(False),
-            Organization.listed_publicly.is_(True),
-        )
-    if search:
-        like = f"%{_escape_like(search)}%"
+    hidden = Organization.platform_hidden.is_(True)
+    listed = Organization.listed_publicly.is_(True)
+    if filters.visibility == "hidden":
+        query = query.where(hidden)
+    elif filters.visibility == "unlisted":
+        query = query.where(~hidden, ~listed)
+    elif filters.visibility == "public":
+        query = query.where(~hidden, listed)
+    if filters.created_from:
+        start = vietnam_day_start(filters.created_from)
+        query = query.where(Organization.created_at >= start)
+    if filters.created_to:
+        end = vietnam_day_start(filters.created_to + timedelta(days=1))
+        query = query.where(Organization.created_at < end)
+    if filters.search:
+        like = f"%{_escape_like(filters.search)}%"
         query = query.where(
             Organization.name.ilike(like, escape="\\")
             | Organization.slug.ilike(like, escape="\\")
             | User.full_name.ilike(like, escape="\\")
             | User.email.ilike(like, escape="\\")
         )
-    query = query.order_by(Organization.created_at.desc(), Organization.id)
+    column = _sort_column(filters.sort)
+    ordered = column.asc() if filters.direction == "asc" else column.desc()
+    return query.order_by(ordered.nulls_last(), Organization.id)
+
+
+def list_organizations(
+    db: Session, filters: OrgFilters, *, limit: int, offset: int
+) -> PlatformOrganizationPage:
+    query = filtered_query(filters)
     rows = db.execute(query.limit(limit + 1).offset(offset)).all()
     page = rows[:limit]
     counts = org_counts(db, [org.id for org, _owner in page])
@@ -165,6 +218,8 @@ def stats(db: Session) -> PlatformStats:
             Organization.listed_publicly.is_(False),
         ),
         users_total=count(User, User.status != "deleted"),
+        users_suspended=count(User, User.status == "suspended"),
         activities_total=count(Activity, Activity.deleted_at.is_(None)),
         posts_total=count(OrgPost, OrgPost.deleted_at.is_(None)),
+        reports_open=count(ContentReport, ContentReport.status == "open"),
     )

@@ -20,7 +20,9 @@ from src.organizations.service import _volunteer_hours
 from src.organizations.signals import lose_membership
 from src.platform_admin import queries
 from src.platform_admin.audit import write_audit
+from src.platform_admin.legal import legal_checklist, open_report_count
 from src.platform_admin.schemas import PlatformOrganizationDetail
+from src.platform_admin.signals import platform_changed
 
 ACTIVE = "active"
 
@@ -57,6 +59,8 @@ def detail(db: Session, org: Organization) -> PlatformOrganizationDetail:
         legal_rep_position=org.legal_rep_position,
         verified_by=org.verified_by,
         verified_by_name=verifier.full_name if verifier else None,
+        legal_checklist=legal_checklist(db, org),
+        open_reports=open_report_count(db, org),
         open_activity_count=open_activity_count(db, org.id),
         volunteer_hours=_volunteer_hours(db, org.id),
     )
@@ -84,6 +88,7 @@ def _finish_moderation(
     ip: str | None,
     metadata: dict[str, Any],
 ) -> PlatformOrganizationDetail:
+    platform_changed(db, "organization", org.id)
     write_audit(
         db,
         actor_id=actor.id,

@@ -14,14 +14,20 @@ TICKET = "none: issues a socket ticket"
 PHASE_2 = "pending: phase 2 (activities, registrations, waitlist)"
 PHASE_3 = "pending: phase 3 (posts, comments, attendance)"
 PHASE_4 = "pending: phase 4 (organization profile, certificates, hours)"
-VERIFICATION = (
-    "none: only the owner's settings page and the platform queue show it,"
-    " and both reload on save"
-)
+VERIFICATION = "emits: platform.changed on platform:<nil uuid> (the review queue)"
 PLATFORM = (
-    "emits: notification.created on the owner user topic; suspension revokes org topics"
+    "emits: notification.created on the owner user topic, platform.changed on"
+    " platform:<nil uuid>; suspension revokes org topics"
 )
-PLATFORM_ADMINS = "none: only the platform admins page shows it, and it reloads"
+PLATFORM_ADMINS = (
+    "emits: platform.changed on platform:<nil uuid>; a revoke also revokes that"
+    " topic from the person"
+)
+PLATFORM_TEAM = "emits: platform.changed on platform:<nil uuid>"
+PLATFORM_USERS = (
+    "emits: platform.changed on platform:<nil uuid>; a lock revokes the account's"
+    " user, org, and room topics"
+)
 MESSAGE = "emits: message.created/updated/deleted on room:<id>"
 NOTIFY_READ = "emits: notification.read/read_all on user:<id>"
 ROOMS = "emits: rooms.changed on org:<id>, or user:<id> for the people it adds"
@@ -164,4 +170,9 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/platform/admins"): PLATFORM_ADMINS,
     ("PATCH", "/platform/admins/{user_id}"): PLATFORM_ADMINS,
     ("DELETE", "/platform/admins/{user_id}"): PLATFORM_ADMINS,
+    ("POST", "/platform/users/{user_id}/suspend"): PLATFORM_USERS,
+    ("POST", "/platform/users/{user_id}/unsuspend"): PLATFORM_TEAM,
+    ("POST", "/platform/reports/{report_id}/resolve"): PLATFORM_TEAM,
+    ("POST", "/platform/reports/{report_id}/dismiss"): PLATFORM_TEAM,
+    ("POST", "/reports"): PLATFORM_TEAM,
 }

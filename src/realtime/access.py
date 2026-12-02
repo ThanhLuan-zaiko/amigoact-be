@@ -13,7 +13,16 @@ from src.chat.rooms import readable_by
 from src.models.organizations import Organization
 from src.organizations.access import get_access
 from src.organizations.service import live_organization
-from src.realtime.names import ORG, ROOM, USER, parse_topic
+from src.realtime.names import ORG, PLATFORM, PLATFORM_ID, ROOM, USER, parse_topic
+
+
+def _has_platform_access(db: Session, user_id: uuid.UUID) -> bool:
+    # Imported here: platform_admin imports realtime, so a top-level import would cycle.
+    from src.models.auth import User
+    from src.platform_admin.access import get_platform_access
+
+    user = db.get(User, user_id)
+    return user is not None and bool(get_platform_access(db, user).permissions)
 
 
 def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
@@ -25,6 +34,8 @@ def can_listen(db: Session, topic: str, user_id: uuid.UUID) -> bool:
         return target == user_id
     if kind == ROOM:
         return readable_by(db, target, user_id)
+    if kind == PLATFORM:
+        return target == PLATFORM_ID and _has_platform_access(db, user_id)
     org = db.scalar(
         select(Organization).where(Organization.id == target, *live_organization())
     )

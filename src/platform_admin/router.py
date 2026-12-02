@@ -1,16 +1,21 @@
 """Routes of the platform administration center."""
 
 import uuid
-from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
 from src.auth.deps import Client, CurrentPrincipal, Db
 from src.notifications.delivery import deliver_emails
-from src.platform_admin import admins, queries, service
+from src.platform_admin import admins, queries, service, trends
 from src.platform_admin.access import get_platform_access, require_platform_permission
 from src.platform_admin.audit import audit_summary, list_audit_logs
+from src.platform_admin.params import (
+    AuditFilterParams,
+    Limit,
+    Offset,
+    OrgFilterParams,
+)
 from src.platform_admin.permissions import (
     ADMINS_MANAGE,
     ADMINS_READ,
@@ -31,6 +36,7 @@ from src.platform_admin.schemas import (
     PlatformOrganizationDetail,
     PlatformOrganizationPage,
     PlatformStats,
+    PlatformTrends,
     ReasonRequest,
     VerificationUpdateRequest,
 )
@@ -41,10 +47,6 @@ router = APIRouter(
     tags=["platform"],
     dependencies=[Depends(deliver_emails)],
 )
-
-Limit = Annotated[int, Query(ge=1, le=100)]
-Offset = Annotated[int, Query(ge=0, le=100_000)]
-Search = Annotated[str | None, Query(max_length=100, pattern=r"^[^\x00-\x1f\x7f]*$")]
 
 
 @router.get("/access")
@@ -63,27 +65,26 @@ def read_stats(principal: CurrentPrincipal, db: Db) -> PlatformStats:
     return queries.stats(db)
 
 
+@router.get("/stats/trends")
+def read_trends(
+    principal: CurrentPrincipal,
+    db: Db,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+) -> PlatformTrends:
+    require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
+    return trends.trends(db, days)
+
+
 @router.get("/organizations")
 def list_platform_organizations(
     principal: CurrentPrincipal,
     db: Db,
-    q: Search = None,
-    state: Literal["all", "active", "suspended", "deleted"] = "all",
-    legal_status: Literal["all", "none", "pending", "verified"] = "all",
-    visibility: Literal["all", "public", "hidden", "unlisted"] = "all",
+    filters: OrgFilterParams,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> PlatformOrganizationPage:
     require_platform_permission(db, principal.user, ORGANIZATIONS_READ)
-    return queries.list_organizations(
-        db,
-        search=q,
-        state=state,
-        legal_status=legal_status,
-        visibility=visibility,
-        limit=limit,
-        offset=offset,
-    )
+    return queries.list_organizations(db, filters, limit=limit, offset=offset)
 
 
 @router.get("/organizations/{org_id}")
@@ -184,7 +185,12 @@ def grant_admin(
 ) -> PlatformAdminResponse:
     require_platform_permission(db, principal.user, ADMINS_MANAGE)
     return admins.grant_admin(
-        db, payload.email.lower(), payload.role, principal.user, client.ip
+        db,
+        payload.email.lower(),
+        payload.role,
+        principal.user,
+        client.ip,
+        expires_at=payload.expires_at,
     )
 
 
@@ -227,22 +233,19 @@ def read_audit_log_summary(
 def read_audit_logs(
     principal: CurrentPrincipal,
     db: Db,
-    action: Search = None,
-    org_id: uuid.UUID | None = None,
-    actor_id: uuid.UUID | None = None,
-    since: datetime | None = None,
-    until: datetime | None = None,
+    filters: Annotated[AuditFilterParams, Depends()],
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> AuditLogPage:
     require_platform_permission(db, principal.user, AUDIT_READ)
     return list_audit_logs(
         db,
-        action=action,
-        org_id=org_id,
-        actor_id=actor_id,
-        since=since,
-        until=until,
+        action=filters.action,
+        org_id=filters.org_id,
+        actor_id=filters.actor_id,
+        since=filters.since,
+        until=filters.until,
+        result=filters.result,
         limit=limit,
         offset=offset,
     )

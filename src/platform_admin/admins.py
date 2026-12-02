@@ -1,20 +1,26 @@
 """Granting and revoking platform roles."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from src.auth.errors import api_error
 from src.models.auth import User
 from src.models.organizations import Role
 from src.models.platform import PlatformUserRole
-from src.platform_admin.access import bootstrap_emails, has_effective_bootstrap_admin
+from src.platform_admin.access import (
+    bootstrap_emails,
+    has_effective_bootstrap_admin,
+    is_bootstrap_admin,
+)
 from src.platform_admin.audit import write_audit
 from src.platform_admin.permissions import ADMIN_ROLE, ROLE_CODES
 from src.platform_admin.schemas import PlatformAdminResponse
+from src.platform_admin.signals import platform_changed, revoke_platform_topic
+from src.validation import validation_failure
 
 
 def last_admin_revoke_blocked(
@@ -130,6 +136,7 @@ def list_admins(db: Session) -> list[PlatformAdminResponse]:
                 bootstrap=False,
                 granted_at=granted_at,
                 expires_at=expires_at,
+                last_login_at=user.last_login_at,
             ),
         )
         item.roles.append(code)
@@ -153,6 +160,7 @@ def list_admins(db: Session) -> list[PlatformAdminResponse]:
                     bootstrap=True,
                     granted_at=None,
                     expires_at=None,
+                    last_login_at=user.last_login_at,
                 )
             else:
                 existing.bootstrap = True
@@ -161,9 +169,40 @@ def list_admins(db: Session) -> list[PlatformAdminResponse]:
     return sorted(by_user.values(), key=lambda item: item.email)
 
 
+MAX_GRANT_DAYS = 366
+
+
+def grant_expiry_error(expires_at: datetime | None, now: datetime) -> str | None:
+    """A timed grant must end in the future and within a year."""
+    if expires_at is None:
+        return None
+    if expires_at <= now:
+        return "expires_at_past"
+    if expires_at > now + timedelta(days=MAX_GRANT_DAYS):
+        return "expires_at_too_far"
+    return None
+
+
+def _clear_expired(db: Session, user_id: uuid.UUID, role_id: uuid.UUID) -> None:
+    """An expired grant keeps its row, which would block the primary key."""
+    db.execute(
+        delete(PlatformUserRole).where(
+            PlatformUserRole.user_id == user_id, PlatformUserRole.role_id == role_id
+        )
+    )
+
+
 def grant_admin(
-    db: Session, email: str, role_code: str, actor: User, ip: str | None
+    db: Session,
+    email: str,
+    role_code: str,
+    actor: User,
+    ip: str | None,
+    expires_at: datetime | None = None,
 ) -> PlatformAdminResponse:
+    problem = grant_expiry_error(expires_at, datetime.now(UTC))
+    if problem:
+        raise validation_failure({"expires_at": problem})
     user = db.scalar(select(User).where(User.email == email))
     if user is None or user.status != "active":
         raise api_error(status.HTTP_404_NOT_FOUND, "user_not_found")
@@ -174,9 +213,14 @@ def grant_admin(
     if _active_grants(db, user.id):
         raise api_error(status.HTTP_409_CONFLICT, "platform_role_already_granted")
     granted_at = datetime.now(UTC)
+    _clear_expired(db, user.id, role.id)
     db.add(
         PlatformUserRole(
-            user_id=user.id, role_id=role.id, granted_by=actor.id, granted_at=granted_at
+            user_id=user.id,
+            role_id=role.id,
+            granted_by=actor.id,
+            granted_at=granted_at,
+            expires_at=expires_at,
         )
     )
     write_audit(
@@ -186,8 +230,13 @@ def grant_admin(
         resource_type="user",
         resource_id=user.id,
         ip=ip,
-        metadata={"role": role_code, "email": user.email},
+        metadata={
+            "role": role_code,
+            "email": user.email,
+            "expires_at": expires_at.isoformat() if expires_at else None,
+        },
     )
+    platform_changed(db, "admin", user.id)
     db.commit()
     return PlatformAdminResponse(
         user_id=user.id,
@@ -196,7 +245,8 @@ def grant_admin(
         roles=[role_code],
         bootstrap=user.email.lower() in bootstrap_emails(),
         granted_at=granted_at,
-        expires_at=None,
+        expires_at=expires_at,
+        last_login_at=user.last_login_at,
     )
 
 
@@ -217,13 +267,21 @@ def change_role(
     if ADMIN_ROLE in previous and role_code != ADMIN_ROLE:
         _guard_last_admin(db, user_id)
     target = _target(db, user_id)
+    # A timed grant keeps its end date through a role change.
+    ends = [grant.expires_at for grant, _code in grants if grant.expires_at]
+    expires_at = min(ends) if ends else None
     for grant, _code in grants:
         db.delete(grant)
     db.flush()
+    _clear_expired(db, user_id, role.id)
     granted_at = datetime.now(UTC)
     db.add(
         PlatformUserRole(
-            user_id=user_id, role_id=role.id, granted_by=actor.id, granted_at=granted_at
+            user_id=user_id,
+            role_id=role.id,
+            granted_by=actor.id,
+            granted_at=granted_at,
+            expires_at=expires_at,
         )
     )
     write_audit(
@@ -235,6 +293,7 @@ def change_role(
         ip=ip,
         metadata={"from": previous, "to": role_code, "email": target.email},
     )
+    platform_changed(db, "admin", user_id)
     db.commit()
     return PlatformAdminResponse(
         user_id=user_id,
@@ -244,7 +303,8 @@ def change_role(
         bootstrap=target.email.lower() in bootstrap_emails()
         and target.email_verified_at is not None,
         granted_at=granted_at,
-        expires_at=None,
+        expires_at=expires_at,
+        last_login_at=target.last_login_at,
     )
 
 
@@ -271,4 +331,7 @@ def revoke_admin(db: Session, user_id: uuid.UUID, actor: User, ip: str | None) -
         ip=ip,
         metadata={"roles": roles, "email": target.email},
     )
+    platform_changed(db, "admin", user_id)
+    if not is_bootstrap_admin(target):
+        revoke_platform_topic(db, user_id)
     db.commit()

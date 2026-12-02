@@ -1,10 +1,11 @@
 """Writing and reading the platform access audit log."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, select, true
+from sqlalchemy import Select, and_, func, select, true
 from sqlalchemy.orm import Session
 
 from src.models.auth import User
@@ -59,18 +60,19 @@ def _by_id(db: Session, model: Any, ids: set[uuid.UUID]) -> dict[uuid.UUID, Any]
     return {row.id: row for row in db.scalars(select(model).where(model.id.in_(ids)))}
 
 
-def list_audit_logs(
-    db: Session,
+def audit_query(
     *,
-    action: str | None,
-    org_id: uuid.UUID | None,
-    actor_id: uuid.UUID | None,
+    action: str | None = None,
+    org_id: uuid.UUID | None = None,
+    actor_id: uuid.UUID | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
-    limit: int,
-    offset: int,
-) -> AuditLogPage:
+    result: str | None = None,
+) -> Select[AccessAuditLog]:
+    """The filtered log, newest first, before paging."""
     query = select(AccessAuditLog)
+    if result:
+        query = query.where(AccessAuditLog.result == result)
     if action:
         query = query.where(AccessAuditLog.action == action)
     if org_id:
@@ -81,8 +83,11 @@ def list_audit_logs(
         query = query.where(AccessAuditLog.occurred_at >= _aware(since))
     if until:
         query = query.where(AccessAuditLog.occurred_at < _aware(until))
-    query = query.order_by(AccessAuditLog.occurred_at.desc(), AccessAuditLog.log_id)
-    rows = db.scalars(query.limit(limit + 1).offset(offset)).all()
+    return query.order_by(AccessAuditLog.occurred_at.desc(), AccessAuditLog.log_id)
+
+
+def audit_items(db: Session, rows: Sequence[AccessAuditLog]) -> list[AuditLogResponse]:
+    """Rows with the names of their actor, organization, and target person."""
     # Grants and revokes act on a person: resolve them like the actor.
     target_ids = {
         row.resource_id
@@ -94,7 +99,7 @@ def list_audit_logs(
     )
     orgs = _by_id(db, Organization, {row.org_id for row in rows if row.org_id})
     items = []
-    for row in rows[:limit]:
+    for row in rows:
         actor = users.get(row.actor_id) if row.actor_id else None
         org = orgs.get(row.org_id) if row.org_id else None
         target = (
@@ -122,8 +127,32 @@ def list_audit_logs(
                 metadata=row.metadata_json,
             )
         )
+    return items
+
+
+def list_audit_logs(
+    db: Session,
+    *,
+    action: str | None,
+    org_id: uuid.UUID | None,
+    actor_id: uuid.UUID | None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    result: str | None = None,
+    limit: int,
+    offset: int,
+) -> AuditLogPage:
+    query = audit_query(
+        action=action,
+        org_id=org_id,
+        actor_id=actor_id,
+        since=since,
+        until=until,
+        result=result,
+    )
+    rows = db.scalars(query.limit(limit + 1).offset(offset)).all()
     return AuditLogPage(
-        items=items,
+        items=audit_items(db, rows[:limit]),
         next_offset=offset + limit if len(rows) > limit else None,
         total=count_rows(db, query),
     )
