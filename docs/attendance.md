@@ -4,7 +4,7 @@ Tài liệu này mô tả phần điểm danh của backend. Code nằm trong [`
 
 ## Phiên điểm danh
 
-Ban quản trị mở một phiên cho một ca, hoặc cho cả hoạt động nếu không có ca. Mỗi lúc chỉ có một phiên mở cho mỗi ca. Phiên kéo dài từ 5 đến 1440 phút và tự đóng khi hết giờ. Khi hoạt động kết thúc hoặc bị hủy, mọi phiên đều đóng.
+Ban quản trị mở một phiên cho một ca, hoặc cho cả hoạt động nếu không có ca. Mỗi lúc chỉ có một phiên mở cho mỗi ca. Phiên kéo dài từ 5 đến 1440 phút và tự đóng khi hết giờ. Khi hoạt động kết thúc hoặc bị hủy, mọi phiên đều đóng. Lúc hủy, ai đã được xác nhận có mặt vẫn được ghi giờ như khi kết thúc (`award_verified` trong `src/attendance/hours.py`); ban quản trị sửa số giờ bằng một dòng điều chỉnh nếu hoạt động dừng giữa chừng. Mã gõ tay còn chờ duyệt thì không được tính, vì hủy không chờ duyệt xong.
 
 Hoạt động không có ca vẫn cần một dòng `activity_schedules`, vì `attendance_sessions.schedule_id` là bắt buộc. Dòng này không có `activity_slots` nên không hiện thành một ca.
 

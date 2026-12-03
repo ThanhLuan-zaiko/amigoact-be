@@ -187,9 +187,14 @@ def cancel_activity(
     user_id = principal.user.id
     activity = service.load_activity(db, activity_id, lock=True)
     service.require_activity_manager(db, activity, user_id, ACTIVITIES_UPDATE)
+    service.require_cancellable(activity)
     close_all_sessions(db, activity.id)
+    # People who already came keep their hours and stay attended, so they can
+    # still receive a certificate; only the other registrations are cancelled.
+    awarded = hours.award_verified(db, activity, user_id)
     service.cancel_activity(db, activity, user_id)
     signals.activity_changed(activity.id, activity.org_id)
+    attendance_signals.hours_changed(activity.org_id, awarded)
     return service.activity_detail(db, activity, user_id)
 
 

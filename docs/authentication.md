@@ -134,7 +134,7 @@ Các giá trị đọc từ `.env`:
 | `REFRESH_TOKEN_DAYS` | Không | 30 | Thời hạn refresh token |
 | `PASSWORD_RESET_MINUTES` | Không | 60 | Thời hạn liên kết đặt lại mật khẩu |
 | `EMAIL_VERIFICATION_HOURS` | Không | 24 | Thời hạn liên kết xác minh email |
-| `FRONTEND_URL` | Không | `http://localhost:3000` | Địa chỉ dùng trong liên kết của email |
+| `FRONTEND_URL` | Không | `http://localhost:3000` | Địa chỉ dùng trong liên kết của email và mã QR trên chứng nhận PDF |
 | `SMTP_HOST` | Với production | | Máy chủ gửi email |
 | `SMTP_PORT` | Không | 587 | Cổng SMTP, dùng STARTTLS |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | Không | | Tài khoản SMTP |

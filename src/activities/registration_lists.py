@@ -24,6 +24,7 @@ from src.activities.schemas import (
 )
 from src.models.activities import Activity, Registration
 from src.models.attendance import AttendanceAppeal, AttendanceRecord
+from src.models.certificates import Certificate
 from src.models.organizations import Organization
 from src.pagination import count_rows
 
@@ -89,6 +90,16 @@ def _latest_appeal_status(
     )
 
 
+def _my_certificates(db: Session, user_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Activity -> serial of the viewer's valid certificate. Revoked ones are left out."""
+    rows = db.execute(
+        select(Certificate.activity_id, Certificate.serial_no).where(
+            Certificate.student_id == user_id, Certificate.status == "issued"
+        )
+    ).all()
+    return {activity_id: serial for activity_id, serial in rows}
+
+
 def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistration]:
     """Newest activity first. Deleted activities and organizations drop out."""
     now = datetime.now(UTC)
@@ -108,6 +119,7 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
         )
         .order_by(Activity.start_at.desc(), Registration.registration_id)
     ).all()
+    certificates = _my_certificates(db, user_id)
     items = []
     for registration in registrations:
         activity = registration.activity
@@ -144,6 +156,7 @@ def list_my_registrations(db: Session, user_id: uuid.UUID) -> list[MyRegistratio
                 location=activity.location,
                 organization_name=activity.organization.name,
                 organization_slug=activity.organization.slug,
+                certificate_serial=certificates.get(activity.id),
             )
         )
     return items

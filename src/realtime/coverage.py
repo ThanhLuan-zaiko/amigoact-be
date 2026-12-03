@@ -178,7 +178,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/organizations/{slug}/activities"): ACTIVITY,
     ("PATCH", "/activities/{activity_id}"): ACTIVITY,
     ("DELETE", "/activities/{activity_id}"): ACTIVITY,
-    ("POST", "/activities/{activity_id}/cancel"): ACTIVITY,
+    ("POST", "/activities/{activity_id}/cancel"): ACTIVITY_COMPLETE,
     ("POST", "/activities/{activity_id}/complete"): ACTIVITY_COMPLETE,
     ("PUT", "/activities/{activity_id}/cover"): ACTIVITY,
     ("POST", "/activities/{activity_id}/publish"): ACTIVITY,

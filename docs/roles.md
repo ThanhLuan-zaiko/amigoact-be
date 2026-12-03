@@ -40,6 +40,8 @@ Mã quyền có dạng `mục.hành động`, nên một vai trò có thể tạ
 | `channels.manage` | Lưu trữ kênh, quản lý thành viên kênh |
 | `channels.read_restricted` | Đọc kênh hạn chế mà không cần được thêm vào |
 
+Hai quyền của nhóm thành viên (`members.remove`, `applications.review`) còn cho xem hồ sơ thành viên: liên hệ, thông tin cá nhân và lịch sử tham gia trong tổ chức (`GET /organizations/{slug}/members/{user_id}`, xem `docs/organizations.md`).
+
 Người giữ bất kỳ quyền nào của một mục (`access.has_any("activities")`) được xem bản nháp hoạt động của mục đó.
 
 Danh sách mã nằm ở `permissions.py` và được gieo vào bảng `permissions` bởi `schema.sql`. Một test đơn vị giữ hai nơi này khớp nhau. Thêm quyền mới thì sửa cả hai nơi, rồi thêm vào `PermissionCode` trong `role_schemas.py`.

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Response, status
 
 from src.activities import service as activity_service
-from src.auth.deps import Client, CurrentPrincipal, Db
+from src.auth.deps import Client, Config, CurrentPrincipal, Db
 from src.auth.rate_limit import enforce_rate_limit
 from src.certificates import pdf, service, signals, templates
 from src.certificates.schemas import (
@@ -79,12 +79,12 @@ def verify_certificate(serial: Serial, db: Db, client: Client) -> VerifiedCertif
 
 @router.get("/certificates/verify/{serial}/pdf")
 def certificate_pdf(
-    serial: Serial, db: Db, client: Client, root: MediaRoot
+    serial: Serial, db: Db, client: Client, root: MediaRoot, config: Config
 ) -> Response:
     """Public like the verify page. A revoked certificate is refused, so no valid-looking
     copy can be printed after the fact. Never cached, for the same reason."""
     enforce_rate_limit(db, verify_bucket(client.ip), VERIFY_LIMIT, VERIFY_WINDOW)
-    data, filename = pdf.certificate_pdf(db, root, serial)
+    data, filename = pdf.certificate_pdf(db, root, serial, config.frontend_url)
     return Response(
         content=data,
         media_type="application/pdf",

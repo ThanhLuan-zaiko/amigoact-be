@@ -158,6 +158,18 @@ def award_for_completion(
     if pending_review_count(db, activity.id) > 0:
         raise api_error(status.HTTP_409_CONFLICT, "attendance_pending_review")
     close_all_sessions(db, activity.id)
+    return award_verified(db, activity, actor_id)
+
+
+def award_verified(
+    db: Session, activity: Activity, actor_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Award everyone whose attendance is confirmed, and mark them attended.
+
+    Used when an activity completes, and when it is cancelled after people came:
+    they keep their hours and can still receive a certificate. Typed codes that
+    still wait for review are not awarded. The caller commits.
+    """
     records = db.scalars(
         select(AttendanceRecord).where(AttendanceRecord.activity_id == activity.id)
     ).all()

@@ -9,7 +9,7 @@ Tài liệu này mô tả phần hoạt động của backend. Code nằm trong 
 | `draft` | Chỉ ban quản trị thấy | Đăng, hoặc xóa mềm |
 | `published` | Công khai, mở đăng ký đến hạn | Kết thúc sau giờ bắt đầu (ghi giờ tình nguyện), hoặc hủy |
 | `completed` | Đã kết thúc | Không đổi được nữa |
-| `cancelled` | Đã hủy. Mọi đăng ký còn hiệu lực chuyển thành `cancelled` | Không đổi được nữa |
+| `cancelled` | Đã hủy. Ai đã được xác nhận có mặt được ghi giờ và chuyển thành `attended` trước (như khi kết thúc), nên vẫn nhận được chứng nhận; mọi đăng ký còn hiệu lực khác chuyển thành `cancelled`. Mã gõ tay còn chờ duyệt thì không được tính | Không đổi được nữa |
 
 Khi tạo, API bắt buộc có tên, mô tả, thành phố, giờ tình nguyện, giờ bắt đầu, giờ kết thúc, và địa điểm nếu không trực tuyến, giống form. Khi đăng, hoạt động phải có giờ bắt đầu ở tương lai, giờ kết thúc, mô tả, thành phố, giờ tình nguyện, và địa điểm nếu không trực tuyến. Việc đăng nằm trong `publishing.py`. Trạng thái `ongoing` trong schema chưa dùng: hoạt động đang diễn ra vẫn là `published`.
 
@@ -118,7 +118,7 @@ User 1 ──< Registration >── 1 Activity
 | DELETE | `/registrations/{id}` | Chủ đăng ký |
 | POST | `/registrations/{id}/approve`, `/reject` | Ban quản trị |
 
-Danh sách đăng ký không trả email hay số điện thoại. Tạo hoạt động giới hạn 30 lần mỗi giờ, đăng ký giới hạn 60 lần mỗi giờ cho mỗi người dùng. Mỗi mục của `/registrations/mine` có `organization_name` và `organization_slug` để liên kết tới hoạt động của tổ chức.
+Danh sách đăng ký không trả email hay số điện thoại. Tạo hoạt động giới hạn 30 lần mỗi giờ, đăng ký giới hạn 60 lần mỗi giờ cho mỗi người dùng. Mỗi mục của `/registrations/mine` có `organization_name` và `organization_slug` để liên kết tới hoạt động của tổ chức, và `certificate_serial`: số serial chứng nhận còn hiệu lực của người xem cho hoạt động đó, hoặc `null` (chứng nhận đã thu hồi không hiện).
 
 ## Kiểm tra dữ liệu
 

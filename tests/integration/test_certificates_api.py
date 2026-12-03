@@ -151,3 +151,49 @@ def test_unknown_serial_returns_not_found(api: ApiContext) -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == "certificate_not_found"
+
+
+def test_attendees_of_a_cancelled_activity_still_receive_certificates(
+    api: ApiContext, bearer: Bearer
+) -> None:
+    owner, _ = user(api, bearer, "owner")
+    came, came_id = user(api, bearer, "came")
+    waiting, _ = user(api, bearer, "waiting")
+    activity = published(api, owner, make_org(api, owner), hours_awarded="2")
+    sign_up(api, came, activity["id"])
+    sign_up(api, waiting, activity["id"])
+    session = open_session(api, owner, activity["id"])
+    check_in(api, came, token=session["qr_token"])
+    cancelled = api.client.post(f"/activities/{activity['id']}/cancel", headers=owner)
+    assert cancelled.status_code == 200, cancelled.text
+
+    path = f"/activities/{activity['id']}/certificates"
+    issued = api.client.post(path, headers=owner)
+
+    assert issued.status_code == 200, issued.text
+    assert issued.json() == {"issued": 1}
+    items = api.client.get(path, headers=owner).json()["items"]
+    assert [item["user_id"] for item in items] == [came_id]
+    assert items[0]["hours"] == 2
+    statuses = [
+        api.client.get("/registrations/mine", headers=person).json()[0]["status"]
+        for person in (came, waiting)
+    ]
+    assert statuses == ["attended", "cancelled"]
+
+
+def test_my_registrations_link_the_valid_certificate(
+    api: ApiContext, bearer: Bearer
+) -> None:
+    owner, _ = user(api, bearer, "owner")
+    volunteer, _ = user(api, bearer, "volunteer")
+    activity = attended_activity(api, owner, volunteer)
+    path = f"/activities/{activity['id']}/certificates"
+    before = api.client.get("/registrations/mine", headers=volunteer).json()
+    api.client.post(path, headers=owner)
+
+    after = api.client.get("/registrations/mine", headers=volunteer).json()
+
+    serial = api.client.get(path, headers=owner).json()["items"][0]["serial_no"]
+    assert before[0]["certificate_serial"] is None
+    assert after[0]["certificate_serial"] == serial

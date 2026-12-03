@@ -9,6 +9,7 @@ from src.notifications.delivery import deliver_emails
 from src.organizations import (
     deletion,
     member_admin,
+    member_profile,
     membership,
     purge,
     service,
@@ -16,6 +17,7 @@ from src.organizations import (
     verification,
 )
 from src.organizations.access import require_member, require_owner, require_permission
+from src.organizations.member_schemas import MemberDetail
 from src.organizations.permissions import (
     APPLICATIONS_REVIEW,
     MEMBERS_REMOVE,
@@ -192,6 +194,16 @@ def list_members(
     org = service.load_organization(db, slug)
     require_member(db, org, principal.user.id)
     return membership.list_members(db, org, limit, offset)
+
+
+@router.get("/{slug}/members/{user_id}")
+def get_member(
+    slug: Slug, user_id: Uuid7, principal: CurrentPrincipal, db: Db
+) -> MemberDetail:
+    """Contact details and work in this organization, for those who manage members."""
+    org = service.load_organization(db, slug)
+    member_profile.require_profile_reader(require_member(db, org, principal.user.id))
+    return member_profile.member_detail(db, org, user_id)
 
 
 @router.patch("/{slug}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

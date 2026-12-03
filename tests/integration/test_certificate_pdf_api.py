@@ -1,6 +1,10 @@
 from pathlib import Path
 from typing import Any
 
+import pytest
+
+from src.certificates import pdf
+from src.config import get_auth_settings
 from tests.activity_helpers import Bearer, Headers, make_org, user
 from tests.attendance_helpers import attended_activity
 from tests.conftest import ApiContext
@@ -58,3 +62,32 @@ def test_certificate_without_template_still_prints(
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
     assert b"/Subtype /Image" not in response.content
+
+
+def test_plain_pdf_frame_names_the_organization_and_the_verify_page(
+    api: ApiContext, bearer: Bearer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, _ = user(api, bearer, "framepdf")
+    volunteer, _ = user(api, bearer, "framepdfvol")
+    activity = attended_activity(api, owner, volunteer)
+    item = issued_item(api, owner, activity["id"])
+    serial = item["serial_no"]
+    organization = api.client.get(f"/certificates/verify/{serial}").json()[
+        "organization_name"
+    ]
+    calls: list[tuple[Any, ...]] = []
+    original = pdf.draw_frame
+
+    def spy(*args: Any) -> None:
+        calls.append(args)
+        original(*args)
+
+    monkeypatch.setattr(pdf, "draw_frame", spy)
+
+    response = api.client.get(f"/certificates/verify/{serial.lower()}/pdf")
+
+    assert response.status_code == 200
+    frontend = get_auth_settings().frontend_url.rstrip("/")
+    assert len(calls) == 1
+    assert calls[0][2] == organization
+    assert calls[0][3] == f"{frontend}/certificates/verify/{serial}"

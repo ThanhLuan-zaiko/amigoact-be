@@ -261,11 +261,15 @@ def complete_activity(db: Session, activity: Activity) -> None:
     db.commit()
 
 
+def require_cancellable(activity: Activity) -> None:
+    if activity.status != PUBLISHED:
+        raise api_error(status.HTTP_409_CONFLICT, "activity_not_editable")
+
+
 def cancel_activity(db: Session, activity: Activity, actor_id: uuid.UUID) -> None:
     """Cancel the activity and every registration that was still active."""
 
-    if activity.status != PUBLISHED:
-        raise api_error(status.HTTP_409_CONFLICT, "activity_not_editable")
+    require_cancellable(activity)
     now = datetime.now(UTC)
     activity.status = CANCELLED
     registrations = db.scalars(

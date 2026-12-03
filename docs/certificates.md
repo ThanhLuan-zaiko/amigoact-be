@@ -6,7 +6,7 @@ Tài liệu này mô tả phần chứng nhận của backend. Code nằm trong 
 
 - Chỉ người có đăng ký `attended` mới được cấp chứng nhận, tức là đã có giờ được ghi sau khi điểm danh.
 - Mỗi người có tối đa một chứng nhận cho mỗi hoạt động, theo ràng buộc `certificates_activity_student_uq`. Nhiều ca cùng tính vào một chứng nhận.
-- Chỉ cấp được khi hoạt động đã kết thúc (`completed`). Lỗi trả về `activity_not_completed`.
+- Cấp được khi hoạt động đã kết thúc (`completed`) hoặc đã bị hủy (`cancelled`). Hoạt động bị hủy chỉ cấp cho ai đã có mặt trước khi hủy (họ được chuyển thành `attended` lúc hủy). Hoạt động còn nháp hoặc đang mở trả về `activity_not_completed`.
 - Cấp lại không tạo thêm gì với người đã có chứng nhận. Với người vừa được chấp nhận khiếu nại, lần cấp tiếp theo sẽ cấp cho họ.
 - Số serial dạng `AMG-XXXX-XXXX-XXXX`, lấy ngẫu nhiên bằng `secrets` từ bảng ký tự điểm danh. Serial không liên quan tới ID, nên không thể liệt kê hay đoán. Ràng buộc `certificates_serial_uq` là lớp bảo vệ cuối.
 - Thu hồi cần lý do (từ 5 ký tự trở lên) và ghi vào `certificate_revocations`. Trạng thái chỉ là `issued` hoặc `revoked`.
@@ -58,7 +58,8 @@ Mỗi tổ chức có nhiều mẫu. Mẫu gồm tên, ảnh nền và vị trí
 
 - Vẽ theo `design` giống bản xem trước ở giao diện: vị trí là phần trăm khổ giấy tính từ góc trên bên trái, `x` là tâm của dòng chữ, `y` là giữa dòng chữ, cỡ chữ tính bằng point trên trang A4.
 - Ảnh nền phủ kín trang và giữ tỉ lệ. Ảnh được giải mã hết trước khi vẽ và thu nhỏ còn tối đa 3508 × 2480 điểm ảnh (A4 ở 300 dpi). Lúc tải lên, ảnh chỉ được kiểm tra qua vài byte đầu, nên ảnh hỏng, ảnh đã xóa hoặc không còn công khai thì trang in không có nền thay vì lỗi.
-- Dòng chữ quá dài được thu nhỏ để vừa 90% chiều ngang, nhỏ nhất 6 pt.
+- Trang không có ảnh nền (mẫu không có ảnh, ảnh hỏng, hoặc cấp không theo mẫu) được vẽ trong khung có sẵn (`src/certificates/frame.py`): viền đôi màu teal với bốn góc, tên tổ chức viết hoa và tiêu đề "CHỨNG NHẬN · TÌNH NGUYỆN VIÊN" ở trên, "Trân trọng trao tặng" ngay trên tên, "đã tham gia hoạt động" giữa tên và hoạt động (bỏ đi khi không đủ chỗ), "Đơn vị cấp" kèm tên tổ chức ở dưới bên trái, và mã QR dẫn tới `FRONTEND_URL/certificates/verify/<serial>` ở dưới bên phải. Năm nội dung của mẫu vẫn nằm đúng chỗ. Trang có ảnh nền giữ nguyên thiết kế của tổ chức. Bản xem trước ở frontend vẽ cùng khung từ `src/lib/certificateFrame.ts`; đổi số đo thì đổi cả hai.
+- Dòng chữ quá dài được thu nhỏ để vừa 90% chiều ngang, nhỏ nhất 6 pt. Tên tổ chức trong khung cũng thu nhỏ để vừa chỗ.
 - Số giờ in dạng "4.5 giờ tình nguyện", ngày cấp dạng `dd/mm/yyyy` theo giờ Việt Nam.
 - Chứng nhận đã thu hồi trả về `409 certificate_not_issued`, nên không in được bản trông như còn hiệu lực. Hoàn tác thu hồi thì in lại được. Phản hồi có `Cache-Control: no-store` vì lý do tương tự.
 - Chữ dùng font Be Vietnam Pro (Regular và Bold) trong `assets/fonts/`, giấy phép SIL Open Font License ở `assets/fonts/OFL.txt`. Font được đóng gói cùng mã nguồn vì CI chạy Linux và font của Windows không được phép phân phối lại. Thư viện PDF là `reportlab`, kéo theo `pillow` để đọc ảnh PNG và WEBP.
@@ -80,7 +81,7 @@ Frontend gọi backend từ server của nó, nên backend chỉ thấy đúng I
 
 | Mã | Ý nghĩa |
 | ---- | ---- |
-| `activity_not_completed` | Hoạt động chưa kết thúc |
+| `activity_not_completed` | Hoạt động chưa kết thúc và chưa bị hủy |
 | `certificate_not_found` | Không có chứng nhận với ID hoặc serial này |
 | `certificate_template_not_found` | Không có mẫu này, hoặc mẫu thuộc tổ chức khác |
 | `certificate_template_inactive` | Mẫu đang tắt, không cấp được chứng nhận với mẫu này |

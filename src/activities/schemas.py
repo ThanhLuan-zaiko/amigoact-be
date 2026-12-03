@@ -262,6 +262,8 @@ class MyRegistration(BaseModel):
     location: str | None
     organization_name: str
     organization_slug: str
+    # The viewer's valid certificate for this activity, or null.
+    certificate_serial: str | None = None
 
 
 class ActivityRegistration(BaseModel):

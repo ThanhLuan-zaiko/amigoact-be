@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.activities.rules import ATTENDED, COMPLETED
+from src.activities.rules import ATTENDED, CANCELLED, COMPLETED
 from src.attendance.rules import CODE_ALPHABET
 from src.auth.errors import api_error
 from src.certificates.schemas import (
@@ -36,6 +36,10 @@ REVOKED = "revoked"
 SERIAL_GROUPS = 3
 SERIAL_GROUP_LENGTH = 4
 SERIAL_ATTEMPTS = 5
+
+
+# Activities whose attendees can receive a certificate.
+CERTIFIABLE = (COMPLETED, CANCELLED)
 
 
 def new_serial() -> str:
@@ -86,8 +90,9 @@ def issue_certificates(
     actor_id: uuid.UUID,
     template_id: uuid.UUID | None = None,
 ) -> IssueResult:
-    """Issue to everyone who attended and has none. Safe to run again after appeals."""
-    if activity.status != COMPLETED:
+    """Issue to everyone who attended and has none. Safe to run again after appeals.
+    A cancelled activity still honors those who attended before it was cancelled."""
+    if activity.status not in CERTIFIABLE:
         raise api_error(status.HTTP_409_CONFLICT, "activity_not_completed")
     attendees = _attendees_without_certificate(db, activity.id)
     data = activity_data(db, activity.id)

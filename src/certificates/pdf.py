@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from src.auth.errors import api_error
 from src.certificates import service
+from src.certificates.frame import draw_frame
 from src.certificates.template_schemas import Layout
 from src.media import service as media_service
 from src.models.certificates import Certificate, CertificateTemplate
@@ -112,8 +113,16 @@ def _draw_background(canvas: Canvas, picture: Image.Image) -> None:
     )
 
 
-def render_pdf(texts: PrintedTexts, layout: Layout, background: bytes | None) -> bytes:
-    """Pure: no database and no files besides the bundled fonts."""
+def render_pdf(
+    texts: PrintedTexts,
+    layout: Layout,
+    background: bytes | None,
+    issuer: str | None = None,
+    verify_url: str | None = None,
+) -> bytes:
+    """Pure: no database and no files besides the bundled fonts. A page without a
+    background picture gets the built-in frame (see frame.py), with the issuing
+    organization and a QR code of `verify_url` when they are given."""
     _register_fonts()
     buffer = BytesIO()
     canvas = Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
@@ -121,6 +130,8 @@ def render_pdf(texts: PrintedTexts, layout: Layout, background: bytes | None) ->
     picture = load_background(background) if background is not None else None
     if picture is not None:
         _draw_background(canvas, picture)
+    else:
+        draw_frame(canvas, layout, issuer, verify_url)
     for key in ("name", "activity", "hours", "date", "serial"):
         placement = getattr(layout, key)
         text = getattr(texts, key)
@@ -149,7 +160,14 @@ def _background_bytes(
         return None
 
 
-def certificate_pdf(db: Session, root: Path, serial: str) -> tuple[bytes, str]:
+def verify_url(frontend_url: str, serial: str) -> str:
+    """The public verification page that the printed QR opens."""
+    return f"{frontend_url.rstrip('/')}/certificates/verify/{serial}"
+
+
+def certificate_pdf(
+    db: Session, root: Path, serial: str, frontend_url: str
+) -> tuple[bytes, str]:
     """The PDF and its file name. Only a valid certificate is printed."""
     verified = service.verify_certificate(db, serial)
     if verified.status != service.ISSUED:
@@ -170,5 +188,11 @@ def certificate_pdf(db: Session, root: Path, serial: str) -> tuple[bytes, str]:
     background = _background_bytes(
         db, root, template.background_media_id if template else None
     )
-    data = render_pdf(texts, layout, background)
+    data = render_pdf(
+        texts,
+        layout,
+        background,
+        issuer=verified.organization_name,
+        verify_url=verify_url(frontend_url, verified.serial_no),
+    )
     return data, f"certificate-{verified.serial_no}.pdf"

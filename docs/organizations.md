@@ -60,6 +60,7 @@ Chủ sở hữu không rời được tổ chức và không bị gỡ khỏi t
 | POST | `/organizations/{slug}/join` | Đã đăng nhập |
 | DELETE | `/organizations/{slug}/membership` | Đã đăng nhập: rời hoặc rút yêu cầu |
 | GET | `/organizations/{slug}/members` | Thành viên |
+| GET | `/organizations/{slug}/members/{user_id}` | Chủ sở hữu và vai trò có quyền thuộc nhóm thành viên (`members.remove` hoặc `applications.review`): hồ sơ một thành viên. Người khác nhận 403 `organization_forbidden`; người không còn là thành viên trả về 404 `member_not_found` |
 | PATCH | `/organizations/{slug}/members/{user_id}` | Chủ sở hữu: lối tắt gán hoặc gỡ vai trò `admin`. Hạ một quản trị viên xuống thành viên cần `reason` (5–1000 ký tự, thiếu thì 422 `missing`); người đó nhận `organization.demoted` kèm lý do |
 | DELETE | `/organizations/{slug}/members/{user_id}` | `members.remove`, và chỉ với người có vai trò thấp hơn. Body bắt buộc `{"reason": "..."}`; người bị xóa nhận `organization.removed` kèm lý do, và thông báo `membership_removed` có thêm `reason` |
 | GET | `/organizations/{slug}/applications` | `applications.review` |
@@ -68,7 +69,9 @@ Chủ sở hữu không rời được tổ chức và không bị gỡ khỏi t
 
 `GET /organizations/mine` trả thêm `logo_url` và `cover_url`, cùng dạng với chi tiết tổ chức, để thẻ "Tổ chức của tôi" hiện ảnh. Hai trường này lấy từ dòng tổ chức, không tốn truy vấn thêm.
 
-Danh sách thành viên và danh sách yêu cầu không trả email hay số điện thoại. Danh sách phân trang trả `next_offset`, bằng `null` ở trang cuối. Tham gia giới hạn 30 lần mỗi giờ cho mỗi người dùng.
+Danh sách thành viên và danh sách yêu cầu không trả email hay số điện thoại.
+
+`GET /organizations/{slug}/members/{user_id}` (`src/organizations/member_profile.py`) là chỗ duy nhất trả thông tin riêng của thành viên, và chỉ cho người quản lý thành viên: email, số điện thoại, ngày sinh, giới tính, địa chỉ, giới thiệu, sở thích. Kèm theo là số liệu trong tổ chức này (`stats`: số hoạt động đã tham gia, tổng giờ đã duyệt, số chứng nhận còn hiệu lực) và `history`: tối đa 100 lượt đăng ký mới nhất cho hoạt động của tổ chức (tên, trạng thái hoạt động, ca, trạng thái đăng ký, giờ, số serial chứng nhận), `history_total` đếm tất cả. Quyền được kiểm tra theo nhóm quyền "members" của danh mục quyền, không theo vai trò `admin`. Danh sách phân trang trả `next_offset`, bằng `null` ở trang cuối. Tham gia giới hạn 30 lần mỗi giờ cho mỗi người dùng.
 
 Mỗi danh sách trả thêm `total` là tổng số dòng khớp, để giao diện đánh số trang. Thành viên, yêu cầu, hoạt động và đăng ký cũng có trường này.
 
