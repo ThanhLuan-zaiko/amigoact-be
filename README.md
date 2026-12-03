@@ -42,6 +42,16 @@ Lệnh này chỉ đọc và không thay đổi gì. Nếu server chưa có data
 
 Để xóa toàn bộ dữ liệu và nạp lại schema, chạy với `--apply`. Nếu database chưa tồn tại, `--apply` sẽ tạo nó trước, rồi nạp schema. Script luôn yêu cầu gõ lại tên database để xác nhận. Thao tác này chỉ tác động tới database trong `.env` và không thể hoàn tác. Script cần user có quyền tạo database (`CREATEDB`) khi database chưa có.
 
+### Sao lưu và khôi phục
+
+```bash
+uv run python scripts/backup_database.py                       # ghi database trong .env ra backups/<tên>-<thời gian>.zip
+uv run python scripts/restore_database.py <file>.zip           # dry run: kiểm tra file và database đích
+uv run python scripts/restore_database.py <file>.zip --apply   # thay toàn bộ dữ liệu bằng bản sao lưu
+```
+
+File `.zip` mang đi được tới bất kỳ máy nào, không cần `pg_dump`. Khôi phục chạy trong một transaction và luôn yêu cầu gõ lại tên database. File không chứa tệp đã tải lên và khóa trong `.env`. Chi tiết trong [docs/backup.md](docs/backup.md).
+
 ## Tài liệu
 
 Tài liệu chi tiết nằm trong thư mục [`docs/`](docs):
@@ -58,6 +68,7 @@ Tài liệu chi tiết nằm trong thư mục [`docs/`](docs):
 - [Bảng tin](docs/posts.md): bài đăng, bình luận, thẻ, ghim và các danh sách trên trang chủ.
 - [Chat](docs/chat.md): phòng chung, kênh, tin nhắn riêng, ảnh và video, hộp thư, và kết nối thời gian thực.
 - [Thời gian thực](docs/realtime.md): socket chung, topic, gửi sự kiện, nhiều worker.
+- [Sao lưu và khôi phục](docs/backup.md): định dạng file, cách khôi phục, những gì không có trong file.
 
 ## Kiểm thử
 
@@ -90,7 +101,7 @@ Mỗi push và pull request đều chạy 13 gate CI trong `.github/workflows/ci
 amigoact-be/
 ├── src/             code của ứng dụng: config.py, database.py, app.py, reset.py
 ├── docs/            tài liệu chi tiết
-├── scripts/         script tiện ích, ví dụ reset_database.py
+├── scripts/         script tiện ích, ví dụ reset_database.py, backup_database.py
 ├── tests/           unit, integration, regression
 ├── .github/         CI và các mẫu issue, pull request
 ├── schema.sql       schema PostgreSQL

@@ -19,3 +19,6 @@ wheels/
 
 # Uploaded files (MEDIA_DIR)
 /media/
+
+# Database backups (scripts/backup_database.py)
+/backups/
