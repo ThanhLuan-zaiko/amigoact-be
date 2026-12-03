@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from src.chat.channels import visible_channels
-from src.chat.crypto import open_text
+from src.chat.crypto import open_or_none
 from src.chat.dms import list_dms
 from src.chat.inbox_schemas import (
     Contact,
@@ -231,12 +231,14 @@ def _last_message_bodies(
             )
         ).all()
     )
+    texts = {row.message_id: open_or_none(row.body, row.message_id) for row in rows}
     return {
         row.room_id: LastMessage(
             id=row.message_id,
             author_id=row.author_id,
             author_name=names.get(row.author_id, ""),
-            preview=preview_text(open_text(row.body, row.message_id)),
+            preview=preview_text(texts[row.message_id] or ""),
+            unreadable=texts[row.message_id] is None,
             attachment_kind=attachment_kind(kinds[row.message_id]),
             attachment_count=len(kinds[row.message_id]),
             created_at=row.created_at,

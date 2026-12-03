@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from src.auth.errors import api_error
 from src.auth.rate_limit import enforce_rate_limit
 from src.chat.attachments import has_attachments, link_attachments
-from src.chat.crypto import open_text, seal
+from src.chat.crypto import open_or_none, seal
 from src.chat.rooms import Room, can_delete, require_writable
 from src.chat.rules import REPLY_PREVIEW, SEND_LIMIT, SEND_WINDOW
 from src.chat.schemas import MessageSend
@@ -47,7 +47,9 @@ def send_message(
             raise validation_failure({"reply_to_id": "not_in_room"})
         reply_author = _author_name(db, parent.author_id)
         # The copy is sealed against the parent, so it opens only as that parent text.
-        parent_text = open_text(parent.body, parent.message_id)
+        parent_text = open_or_none(parent.body, parent.message_id)
+        if parent_text is None:
+            raise validation_failure({"reply_to_id": "message_unreadable"})
         reply_body = seal(parent_text[:REPLY_PREVIEW], parent.message_id)
     message = OrgRoomMessage(
         message_id=message_id,
@@ -71,6 +73,9 @@ def edit_message(
     if message.author_id != user_id:
         raise api_error(status.HTTP_403_FORBIDDEN, "message_forbidden")
     require_writable(room)
+    # Text no key opens is kept as it is: writing over it would lose it for good.
+    if open_or_none(message.body, message.message_id) is None:
+        raise validation_failure({"body": "message_unreadable"})
     # A caption may be cleared, but a message never ends up with nothing to show.
     if not body and not has_attachments(db, message.message_id):
         raise validation_failure({"body": "string_too_short"})

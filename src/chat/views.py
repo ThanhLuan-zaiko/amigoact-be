@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.chat.attachments import attachments_for
-from src.chat.crypto import open_text
+from src.chat.crypto import open_or_none
 from src.chat.schemas import MessageResponse, ReactionCount, ReplyPreview
 from src.models.auth import User
 from src.models.chat import OrgRoomMessage, OrgRoomPin, OrgRoomReaction
@@ -79,6 +79,8 @@ def message_responses(
             select(OrgRoomPin.message_id).where(OrgRoomPin.message_id.in_(ids))
         ).all()
     )
+    # None marks text that no configured key opens; the row stays as it is.
+    bodies = {m.message_id: open_or_none(m.body, m.message_id) for m in messages}
     return [
         MessageResponse(
             id=message.message_id,
@@ -87,7 +89,8 @@ def message_responses(
             author_name=authors.get(message.author_id, ""),
             author_is_owner=message.author_id == owner_id,
             author_role=top_role(badges, message.author_id, owner_id),
-            body=open_text(message.body, message.message_id),
+            body=bodies[message.message_id] or "",
+            unreadable=bodies[message.message_id] is None,
             attachments=files.get(message.message_id, []),
             reply_to=_reply(message),
             reactions=reactions[message.message_id],
@@ -102,11 +105,12 @@ def message_responses(
 def _reply(message: OrgRoomMessage) -> ReplyPreview | None:
     if message.reply_to_id is None:
         return None
-    body = ""
+    body: str | None = ""
     if message.reply_to_body is not None:
-        body = open_text(message.reply_to_body, message.reply_to_id)
+        body = open_or_none(message.reply_to_body, message.reply_to_id)
     return ReplyPreview(
         id=message.reply_to_id,
         author_name=message.reply_to_author or "",
-        body=body,
+        body=body or "",
+        unreadable=body is None,
     )

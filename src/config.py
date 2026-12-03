@@ -80,22 +80,44 @@ class PlatformSettings(DotenvSettings):
     platform_admin_full_name: str = "Platform Admin"
 
 
+def _check_chat_key(name: str, value: str) -> None:
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"{name} must be base64") from exc
+    if len(raw) != 32:
+        raise ValueError(f"{name} must decode to 32 bytes")
+
+
 class ChatSettings(DotenvSettings):
-    """Key that encrypts chat messages. Losing it makes the stored messages unreadable."""
+    """Keys that encrypt chat messages. Losing a key makes its messages unreadable."""
 
     # Base64 of 32 random bytes, for example from: openssl rand -base64 32
     chat_encryption_key: str
+    # Earlier keys, comma separated. They only open old messages; new text uses the key above.
+    # scripts/reseal_chat.py moves old messages to the current key so these can be removed.
+    chat_encryption_old_keys: str = ""
 
     @field_validator("chat_encryption_key")
     @classmethod
     def _must_be_a_256_bit_key(cls, value: str) -> str:
-        try:
-            raw = base64.b64decode(value, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise ValueError("CHAT_ENCRYPTION_KEY must be base64") from exc
-        if len(raw) != 32:
-            raise ValueError("CHAT_ENCRYPTION_KEY must decode to 32 bytes")
+        _check_chat_key("CHAT_ENCRYPTION_KEY", value)
         return value
+
+    @field_validator("chat_encryption_old_keys")
+    @classmethod
+    def _each_old_key_is_256_bit(cls, value: str) -> str:
+        for key in _split_keys(value):
+            _check_chat_key("CHAT_ENCRYPTION_OLD_KEYS", key)
+        return value
+
+    @property
+    def old_keys(self) -> list[str]:
+        return _split_keys(self.chat_encryption_old_keys)
+
+
+def _split_keys(value: str) -> list[str]:
+    return [part.strip() for part in value.split(",") if part.strip()]
 
 
 @lru_cache

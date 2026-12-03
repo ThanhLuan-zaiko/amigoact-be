@@ -38,8 +38,9 @@ def test_ciphertext_copied_to_another_row_is_refused(
     second = sent(api, owner, room, "Tin thu hai")
     _set_body(second["id"], _sealed_body(first["id"]))
 
-    with pytest.raises(CipherError):
-        messages(api, owner, room)
+    # It does not open for that row, so it shows as unreadable and never as the first text.
+    copied = next(m for m in messages(api, owner, room) if m["id"] == second["id"])
+    assert (copied["body"], copied["unreadable"]) == ("", True)
 
 
 def test_plain_text_in_the_database_is_refused_not_shown(

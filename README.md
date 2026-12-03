@@ -15,7 +15,7 @@ uv sync
 cp .env.example .env
 ```
 
-Mở file `.env` và điền `DATABASE_URL` theo định dạng chuỗi kết nối của SQLAlchemy với driver `psycopg`, cùng `JWT_SECRET` là một chuỗi ngẫu nhiên dài ít nhất 32 ký tự, và `CHAT_ENCRYPTION_KEY` là 32 byte ngẫu nhiên mã hóa base64 (tạo bằng `openssl rand -base64 32`). Mất `CHAT_ENCRYPTION_KEY` thì tin nhắn đã lưu không đọc được nữa. Ứng dụng chỉ đọc các giá trị này từ `.env`, không đọc từ biến môi trường của hệ điều hành. File `.env` đã được đưa vào `.gitignore`, không được commit.
+Mở file `.env` và điền `DATABASE_URL` theo định dạng chuỗi kết nối của SQLAlchemy với driver `psycopg`, cùng `JWT_SECRET` là một chuỗi ngẫu nhiên dài ít nhất 32 ký tự, và `CHAT_ENCRYPTION_KEY` là 32 byte ngẫu nhiên mã hóa base64 (tạo bằng `openssl rand -base64 32`). Mất `CHAT_ENCRYPTION_KEY` thì tin nhắn đã lưu không đọc được nữa; muốn đổi khóa thì chuyển khóa cũ sang `CHAT_ENCRYPTION_OLD_KEYS` trước (xem [docs/chat.md](docs/chat.md#xoay-khóa)). Ứng dụng chỉ đọc các giá trị này từ `.env`, không đọc từ biến môi trường của hệ điều hành. File `.env` đã được đưa vào `.gitignore`, không được commit.
 
 Nếu chưa đặt `SMTP_HOST`, email tài khoản (kèm liên kết bí mật) sẽ được ghi vào log để tiện phát triển. Môi trường production bắt buộc phải đặt `SMTP_HOST`.
 

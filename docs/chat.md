@@ -46,7 +46,7 @@ Mỗi phòng có một mã (`room_id`). Có ba loại:
 
 - `GET /chat/inbox` trả mọi phòng người xem vào được, ở mọi tổ chức đang hoạt động mà người đó là thành viên: phòng chung, kênh chưa lưu trữ, tin nhắn riêng. Mỗi phòng có `kind`, `name`, `topic`, `restricted`, `org` (`id`, `slug`, `name`, `logo_url`), `avatar_url` (logo tổ chức, hoặc ảnh đại diện người kia), `peer_id`, `can_manage`, `unread` và `last_message`.
 - Cùng lượt đó, `orgs` liệt kê các tổ chức đứng sau hộp thư: `id`, `slug`, `name`, `logo_url`, `viewer_is_owner` và `can_create_channels` (người xem giữ `channels.create`). Tổ chức của chính người xem (làm chủ) xếp trước, còn lại theo tên.
-- `last_message` có `preview` (120 ký tự đầu trên một dòng), `attachment_kind` (`image`, `video`, `mixed` hoặc null) và `attachment_count`.
+- `last_message` có `preview` (120 ký tự đầu trên một dòng), `attachment_kind` (`image`, `video`, `mixed` hoặc null), `attachment_count` và `unreadable` (xem Tin không đọc được).
 - Phòng có tin xếp trước, tin mới nhất trên cùng. Phòng chưa có tin xếp sau theo tên.
 - Tin cuối và số chưa đọc của cả danh sách đọc bằng một số câu truy vấn cố định (`DISTINCT ON` theo phòng, một câu đếm gộp).
 - `GET /chat/contacts` trả thành viên đang hoạt động của các tổ chức người xem tham gia, mỗi tổ chức một dòng, tối đa 1000 dòng. `room_id` có giá trị khi hai người đã có tin nhắn riêng trong tổ chức đó.
@@ -56,8 +56,24 @@ Mỗi phòng có một mã (`room_id`). Có ba loại:
 - Nội dung tin và bản trích dẫn trong trả lời được mã hóa AES-256-GCM trước khi lưu. Chuỗi lưu có tiền tố `v1gcm:`, theo sau là base64 của 12 byte nonce ngẫu nhiên và bản mã.
 - Khóa là 32 byte, đặt trong `.env` ở biến `CHAT_ENCRYPTION_KEY` dưới dạng base64. Tạo bằng `openssl rand -base64 32`. Thiếu hoặc sai độ dài thì ứng dụng không khởi động.
 - Mã tin được gắn vào phép mã hóa như dữ liệu xác thực. Bản mã copy sang tin khác sẽ không mở được.
-- Mất khóa thì mọi tin đã lưu không đọc được. Đổi khóa khi đang dùng cũng làm vậy, vì chưa có cơ chế xoay khóa.
-- Dòng lưu không có tiền tố, hoặc bị sửa, làm đọc danh sách lỗi 500. Lỗi này được giữ nguyên để không im lặng che dữ liệu hỏng.
+- Mất khóa thì các tin mã hóa bằng khóa đó không đọc được, cho tới khi tìm lại khóa.
+
+### Xoay khóa
+
+- `CHAT_ENCRYPTION_OLD_KEYS` trong `.env` chứa các khóa cũ, cách nhau bằng dấu phẩy, cùng định dạng với khóa chính. Tin mới luôn mã hóa bằng `CHAT_ENCRYPTION_KEY`; khi đọc, server thử khóa chính trước rồi lần lượt từng khóa cũ.
+- Cách đổi khóa an toàn:
+  1. Chuyển giá trị cũ của `CHAT_ENCRYPTION_KEY` sang `CHAT_ENCRYPTION_OLD_KEYS`, đặt khóa mới vào `CHAT_ENCRYPTION_KEY`, khởi động lại server. Tin cũ vẫn đọc được.
+  2. `uv run python scripts/reseal_chat.py` (chỉ đếm, không đổi gì), rồi `uv run python scripts/reseal_chat.py --apply` để mã hóa lại bằng khóa mới những tin mà khóa cũ mở được. Script khóa từng dòng khi ghi, nên không làm mất một lần sửa tin chạy song song.
+  3. Khi script báo không còn tin nào cần chuyển, xóa khóa cũ khỏi `CHAT_ENCRYPTION_OLD_KEYS`.
+- Script không bao giờ đổi hay xóa tin mà không khóa nào mở được; nó chỉ đếm số tin đó.
+- Code ở `src/chat/crypto.py` (`open_with_index` cho biết khóa nào đã mở) và `src/chat/reseal.py`.
+
+### Tin không đọc được
+
+- Tin mà không khóa nào mở được (thiếu khóa đã mã hóa nó, hoặc bản mã bị chép sang tin khác) vẫn nằm nguyên trong database. API trả `body` rỗng và `unreadable: true`; bản trích dẫn trong `reply_to` và `last_message` của hộp thư cũng có `unreadable` như vậy. Thêm đúng khóa vào `CHAT_ENCRYPTION_OLD_KEYS` là tin đọc lại được.
+- Server ghi cảnh báo vào log kèm mã tin, không kèm nội dung.
+- Không sửa được tin không đọc được, và cũng không trả lời trích dẫn nó được (`message_unreadable`, 422), vì ghi đè sẽ làm mất bản gốc. Tác giả và quản trị viên vẫn xóa được như thường.
+- Dòng lưu không có tiền tố `v1gcm:`, hoặc không phải base64, không phải bản mã nữa. Đọc danh sách gặp dòng này vẫn lỗi 500, để không im lặng che dữ liệu hỏng.
 
 ## Đang nhập
 
@@ -110,9 +126,9 @@ Phòng chung của tổ chức có mã trùng với mã tổ chức (`id` trong 
 
 | Trường | Quy tắc | Mã lỗi |
 | ---- | ---- | ---- |
-| `body` | Tối đa 2000 ký tự, cho phép xuống dòng. Chỉ được trống khi tin có tệp | `string_too_short`, `string_too_long`, `text_invalid` |
+| `body` | Tối đa 2000 ký tự, cho phép xuống dòng. Chỉ được trống khi tin có tệp. Khi sửa, tin cũ phải đọc được | `string_too_short`, `string_too_long`, `text_invalid`, `message_unreadable` (422) |
 | `attachment_ids` | Tối đa 10 mã UUIDv7, không trùng nhau. Tệp của chính người gửi, chưa gửi lần nào | `too_long`, `attachment_duplicate`, `attachment_in_use` (422), `media_not_found` (404) |
-| `reply_to_id` | Tin phải nằm trong cùng phòng | `not_in_room` (422) |
+| `reply_to_id` | Tin phải nằm trong cùng phòng, và đọc được | `not_in_room`, `message_unreadable` (422) |
 | `name` của kênh | 1 đến 40 ký tự, một dòng | `string_too_long`, `text_invalid` |
 | `topic` | Tối đa 200 ký tự, một dòng | `string_too_long`, `text_invalid` |
 | `visibility` | `open` hoặc `restricted` | `literal_error` |

@@ -24,6 +24,7 @@ def test_general_room_carries_messages_between_members(
         "id": first["id"],
         "author_name": first["author_name"],
         "body": "Chao ca lop",
+        "unreadable": False,
     }
     assert items[0]["author_name"] == "Test User"
 

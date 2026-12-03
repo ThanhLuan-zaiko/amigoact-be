@@ -131,6 +131,8 @@ class ReplyPreview(BaseModel):
     id: uuid.UUID
     author_name: str
     body: str
+    # True when no configured key opens the quoted text; body is then empty.
+    unreadable: bool = False
 
 
 class AttachmentResponse(BaseModel):
@@ -153,6 +155,9 @@ class MessageResponse(BaseModel):
     author_is_owner: bool
     author_role: MemberRoleBadge | None
     body: str
+    # True when no configured key opens the stored text; body is then empty.
+    # The row is kept, and it reads again once its key is in CHAT_ENCRYPTION_OLD_KEYS.
+    unreadable: bool = False
     attachments: list[AttachmentResponse]
     reply_to: ReplyPreview | None
     reactions: list[ReactionCount]

@@ -20,6 +20,8 @@ class LastMessage(BaseModel):
     author_name: str
     # The first characters of the text. Empty when the message is only files.
     preview: str
+    # True when no configured key opens the text; preview is then empty.
+    unreadable: bool = False
     # 'image', 'video', or 'mixed' when the message has files; null otherwise.
     attachment_kind: str | None
     attachment_count: int
