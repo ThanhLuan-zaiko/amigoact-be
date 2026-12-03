@@ -30,6 +30,19 @@ Khi khởi động, log sẽ cho biết kết nối cơ sở dữ liệu có th�
 - `Database connected: ...` nghĩa là kết nối thành công. Mật khẩu được che trong log.
 - `Database connection failed: ...` nghĩa là không kết nối được. Hãy kiểm tra `DATABASE_URL` trong `.env` và xem PostgreSQL đã chạy chưa.
 
+### Chế độ production
+
+```bash
+uv sync --locked --no-dev
+uv run --no-dev uvicorn src.app:app --host 0.0.0.0 --port 8100 --forwarded-allow-ips <địa chỉ server Next.js và gateway>
+```
+
+- Bỏ `--reload`: cờ này theo dõi file và khởi động lại, chỉ dùng khi phát triển, làm API chậm hơn.
+- `--host 0.0.0.0` để máy khác trong mạng (gateway, điện thoại) gọi được. Chỉ chạy trên một máy thì giữ mặc định `127.0.0.1`.
+- `--forwarded-allow-ips` để giới hạn tần suất dùng đúng IP người dùng (xem [docs/security.md](docs/security.md)).
+- Có thể thêm `--workers <số>`, vì realtime chạy được nhiều worker (xem [docs/realtime.md](docs/realtime.md)).
+- Phải đặt `SMTP_HOST` trong `.env`.
+
 ## Cơ sở dữ liệu
 
 Schema nằm trong [`schema.sql`](schema.sql). Dự án dùng một database riêng (`amigoact`), không dùng chung với ứng dụng khác, vì reset sẽ xóa toàn bộ schema `public` của database trong `.env`. Để xem database đích và danh sách bảng hiện có, chạy:
