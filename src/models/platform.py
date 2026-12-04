@@ -63,4 +63,9 @@ class ContentReport(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     handled_at: Mapped[datetime | None]
+    # What the platform did to the content when it resolved the report, if anything.
+    action: Mapped[str | None]
+    target_owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

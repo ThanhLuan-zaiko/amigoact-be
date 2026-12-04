@@ -37,6 +37,7 @@ from src.platform_admin.report_schemas import (
     ReportCreateRequest,
     ReportDecision,
     ReportDecisionRequest,
+    ReportResolveRequest,
 )
 from src.platform_admin.schemas import NoteRequest, ReasonRequest
 from src.platform_admin.system_schemas import SearchResult, SystemHealth
@@ -153,14 +154,20 @@ def list_reports(
 @router.post("/reports/{report_id}/resolve")
 def resolve_report(
     report_id: Uuid7,
-    payload: ReportDecisionRequest,
+    payload: ReportResolveRequest,
     principal: CurrentPrincipal,
     db: Db,
     client: Client,
 ) -> ReportDecision:
     require_platform_permission(db, principal.user, REPORTS_MANAGE)
     return reports.decide(
-        db, report_id, "resolved", payload.note, principal.user, client.ip
+        db,
+        report_id,
+        "resolved",
+        payload.note,
+        principal.user,
+        client.ip,
+        action=payload.action,
     )
 
 

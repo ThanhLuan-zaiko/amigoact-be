@@ -13,6 +13,16 @@ ReportTarget = Literal["organization", "post", "comment", "user"]
 ReportReason = Literal[
     "spam", "scam", "harassment", "inappropriate", "misinformation", "other"
 ]
+# What the platform does to the content while resolving a report. "none" closes
+# the report only, for a decision already carried out elsewhere.
+ReportAction = Literal[
+    "none",
+    "hide_organization",
+    "suspend_organization",
+    "hide_post",
+    "delete_comment",
+    "suspend_user",
+]
 Details = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
@@ -36,6 +46,14 @@ class ReportDecisionRequest(StrictRequest):
     note: Note | None = None
 
 
+class ReportResolveRequest(StrictRequest):
+    """An action other than "none" needs a note of at least 5 characters: the
+    owner of the content reads it as the reason."""
+
+    note: Note | None = None
+    action: ReportAction = "none"
+
+
 class PlatformReport(BaseModel):
     id: uuid.UUID
     target_type: str
@@ -55,7 +73,13 @@ class PlatformReport(BaseModel):
     handled_by_name: str | None
     handled_at: datetime | None
     resolution_note: str | None
+    action: str | None
     open_on_target: int
+    # Whose content it is, and how many of their contents the platform already
+    # found in breach (resolved reports, counted once per content).
+    target_owner_id: uuid.UUID | None
+    target_owner_name: str | None
+    owner_violations: int
 
 
 class PlatformReportPage(BaseModel):
@@ -66,3 +90,6 @@ class PlatformReportPage(BaseModel):
 
 class ReportDecision(BaseModel):
     closed: int
+    action: str | None = None
+    # How many people who filed the closed reports were told the outcome.
+    notified: int = 0

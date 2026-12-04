@@ -32,6 +32,7 @@ Thông báo trong ứng dụng luôn được ghi trừ khi người dùng tắt
 | `certificate_issued` | Chứng nhận được cấp, hoặc được hoàn tác thu hồi | Người nhận chứng nhận |
 | `certificate_revoked` | Chứng nhận bị thu hồi | Người nhận chứng nhận, kèm lý do |
 | `platform_role_expiring` | Vai trò nền tảng có thời hạn còn 3 ngày hoặc ít hơn | Người được cấp, lần đầu họ mở app trong khoảng đó (backend không có tác vụ định kỳ). `data` có `role`, `expires_at`, `days`. Mỗi lần cấp chỉ nhắc một lần, đánh dấu bằng dòng nhật ký `platform.admin.expiry_reminder` |
+| `report_handled` | Quản trị nền tảng xử lý hoặc bỏ qua báo cáo vi phạm | Mỗi người đã gửi một trong các báo cáo được đóng, một lần. `data` có `outcome` (`resolved` hoặc `dismissed`), `target_type`, `target_label`, `organization_name`, `organization_slug`. Không kèm ghi chú của kiểm duyệt viên hay biện pháp đã áp dụng |
 
 Mã loại là cố định. Frontend dịch mã và `data` thành tiếng Việt. Dữ liệu chỉ gồm ID, tên hoạt động, tên và slug tổ chức (`organization_slug` khi thông báo gắn với hoạt động) và các trường riêng của loại đó. Không có email hay số điện thoại.
 

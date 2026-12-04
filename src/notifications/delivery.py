@@ -29,6 +29,7 @@ SUBJECTS = {
     "organization_hidden": "Your organization was hidden",
     "organization_unhidden": "Your organization is visible again",
     "platform_role_expiring": "Your platform role ends soon",
+    "report_handled": "Your report was reviewed",
 }
 
 

@@ -606,6 +606,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS content_reports_open_uq
     ON content_reports (reporter_id, target_type, target_id) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS content_reports_queue_idx ON content_reports (status, created_at);
 CREATE INDEX IF NOT EXISTS content_reports_target_idx ON content_reports (target_type, target_id);
+-- What the platform did to the content when it resolved the report, and whose content
+-- it was, so the queue can show a person's earlier violations. Safe to run again on
+-- older databases; the owner of older reports is filled in after the posts tables.
+ALTER TABLE content_reports ADD COLUMN IF NOT EXISTS action text;
+ALTER TABLE content_reports ADD COLUMN IF NOT EXISTS target_owner_id uuid
+    REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE content_reports DROP CONSTRAINT IF EXISTS content_reports_action_check;
+ALTER TABLE content_reports ADD CONSTRAINT content_reports_action_check
+    CHECK (action IN ('hide_organization', 'suspend_organization', 'hide_post',
+                      'delete_comment', 'suspend_user'));
+CREATE INDEX IF NOT EXISTS content_reports_owner_idx
+    ON content_reports (target_owner_id) WHERE status = 'resolved';
 
 -- -----------------------------------------------------------------------------
 -- 4. STUDENT PROFILES & SKILLS
@@ -1401,6 +1413,21 @@ CREATE TABLE IF NOT EXISTS org_post_comment_likes (
     PRIMARY KEY (comment_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS org_post_comment_likes_user_idx ON org_post_comment_likes (user_id);
+
+-- Reports filed before content_reports.target_owner_id existed take the owner from
+-- their target. Only rows still missing an owner change, so running again is a no-op.
+UPDATE content_reports r SET target_owner_id = o.owner_id
+    FROM organizations o
+    WHERE r.target_owner_id IS NULL AND r.target_type = 'organization' AND o.id = r.target_id;
+UPDATE content_reports r SET target_owner_id = p.author_id
+    FROM org_posts p
+    WHERE r.target_owner_id IS NULL AND r.target_type = 'post' AND p.post_id = r.target_id;
+UPDATE content_reports r SET target_owner_id = c.author_id
+    FROM org_post_comments c
+    WHERE r.target_owner_id IS NULL AND r.target_type = 'comment' AND c.comment_id = r.target_id;
+UPDATE content_reports r SET target_owner_id = u.id
+    FROM users u
+    WHERE r.target_owner_id IS NULL AND r.target_type = 'user' AND u.id = r.target_id;
 
 -- ---- Chat ----
 -- room_id có thể là: org id (phòng chung), activity id, channel id hoặc dm room id

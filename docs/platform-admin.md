@@ -107,7 +107,7 @@ Tất cả route nằm dưới `/platform` và cần đăng nhập:
 - `GET /platform/users/{user_id}`: hồ sơ, số phiên đăng nhập còn hiệu lực, số báo cáo đã gửi và các tổ chức người đó sở hữu hoặc tham gia.
 - `POST /platform/users/{user_id}/suspend` (`platform.users.suspend`, lý do tối thiểu 5 ký tự) và `/unsuspend` (ghi chú không bắt buộc). Xem phần Khóa tài khoản.
 - `GET /platform/reports` (`platform.reports.read`): hàng đợi báo cáo, lọc `state` (mặc định `open`, cũ nhất trước; trạng thái khác mới nhất trước), `target_type`, `org_id`.
-- `POST /platform/reports/{report_id}/resolve` và `/dismiss` (`platform.reports.manage`, ghi chú không bắt buộc). Xem phần Báo cáo vi phạm.
+- `POST /platform/reports/{report_id}/resolve` và `/dismiss` (`platform.reports.manage`, ghi chú không bắt buộc). `resolve` nhận thêm `action` để xử lý nội dung ngay trong hàng đợi. Xem phần Báo cáo vi phạm.
 - `GET /platform/system` (`platform.system.read`): độ trễ và dung lượng database, phiên bản PostgreSQL, số phiên hoạt động 24 giờ qua, số socket realtime của tiến trình này, SMTP đã cấu hình chưa, phiên bản ứng dụng và Python, thời điểm khởi động.
 - `GET /platform/search?q=` (1–100 ký tự, để giao diện tìm ngay từ ký tự đầu tiên; `platform.organizations.read`): tối đa 6 tổ chức theo tên hoặc đường dẫn, và tối đa 6 tài khoản nếu người xem có `platform.users.read`.
 
@@ -138,7 +138,21 @@ Chủ tổ chức nhận thông báo trong app và email cho xác minh, từ ch�
 - `POST /reports` nhận `target_type` (`organization`, `post`, `comment` hoặc `user` cho hồ sơ người dùng), `target_id`, `reason` (`spam`, `scam`, `harassment`, `inappropriate`, `misinformation`, `other`) và `details` không bắt buộc (tối đa 1000 ký tự).
 - Đối tượng phải còn hiển thị với người báo cáo: tổ chức đang vận hành; bài viết đã đăng, chưa xóa, chưa bị ẩn, và bài chỉ dành cho thành viên thì người báo cáo phải là thành viên; bình luận chưa xóa và nằm dưới một bài viết như vậy; hồ sơ của tài khoản active và công khai. Không thấy thì trả 404 `report_target_not_found`, giống như không tồn tại.
 - Không báo cáo tổ chức hay bài viết của chính mình (`report_own_content`). Mỗi người chỉ có một báo cáo đang mở cho mỗi đối tượng (`report_already_open`). Tối đa 10 báo cáo mỗi giờ.
-- Xử lý một báo cáo (`resolved` hoặc `dismissed`) đóng luôn mọi báo cáo đang mở khác về cùng đối tượng; phản hồi trả `closed`. Báo cáo đã xử lý trả `report_already_handled`. Hành động cụ thể (ẩn, đình chỉ) làm ở trang tổ chức hoặc trang tài khoản.
+- Xử lý một báo cáo (`resolved` hoặc `dismissed`) đóng luôn mọi báo cáo đang mở khác về cùng đối tượng; phản hồi trả `closed`, `action` và `notified`. Báo cáo đã xử lý trả `report_already_handled`.
+- `resolve` nhận `action` (mặc định `none`: chỉ đóng báo cáo, dùng khi đã xử lý ở trang khác). Mỗi biện pháp chỉ hợp với một loại đối tượng và cần quyền tương ứng:
+
+  | `action` | Đối tượng | Quyền | Làm gì |
+  | --- | --- | --- | --- |
+  | `hide_organization` | tổ chức | `platform.organizations.hide` | Như `POST /platform/organizations/{id}/hide` |
+  | `suspend_organization` | tổ chức | `platform.organizations.suspend` | Như `POST /platform/organizations/{id}/suspend` |
+  | `hide_post` | bài viết | `platform.reports.manage` | Ẩn bài khỏi bảng tin như quản trị viên tổ chức (bỏ ghim, phát `post.hidden` kèm lý do). Bài đã ẩn thì giữ nguyên |
+  | `delete_comment` | bình luận | `platform.reports.manage` | Xóa mềm như quản trị viên tổ chức. Bình luận đã xóa thì giữ nguyên |
+  | `suspend_user` | hồ sơ | `platform.users.suspend` | Như `POST /platform/users/{id}/suspend` |
+
+  Biện pháp khác `none` cần `note` từ 5 ký tự: đây là lý do chủ nội dung đọc. Sai loại đối tượng trả 422 `report_action_invalid` (trường `action`), thiếu hoặc ngắn trả 422 `missing` / `string_too_short` (trường `note`), thiếu quyền trả 403 `platform_forbidden`. Đối tượng không còn trả 409 `report_target_gone`; lỗi của chính thao tác (ví dụ `organization_already_hidden`, `user_already_suspended`, `platform_user_protected`) trả nguyên mã. Báo cáo, biện pháp và thông báo cùng một giao dịch: thao tác lỗi thì báo cáo vẫn mở và không ai nhận thông báo.
+- Biện pháp được lưu ở `content_reports.action` của mọi báo cáo được đóng, trả về trong hàng đợi và ghi vào nhật ký (`metadata.action`). Thao tác trên tổ chức hoặc tài khoản còn ghi dòng nhật ký riêng của nó.
+- Mỗi người đã gửi một trong các báo cáo được đóng nhận một thông báo `report_handled` (xem `docs/notifications.md`) với kết quả `resolved` hoặc `dismissed`. Thông báo không kèm ghi chú hay biện pháp.
+- Báo cáo lưu chủ nội dung (`target_owner_id`: chủ tổ chức, tác giả bài hoặc bình luận, chủ hồ sơ). Hàng đợi trả `target_owner_id`, `target_owner_name` và `owner_violations`: số nội dung của người đó đã bị xác nhận vi phạm (báo cáo `resolved`, mỗi nội dung tính một lần). Báo cáo cũ được điền chủ nội dung khi chạy lại `schema.sql`.
 - Hàng đợi trả `context_id`: với bình luận là bài viết chứa nó, để giao diện mở đúng chỗ. Báo cáo bình luận mang `org_id` của bài viết, nên được tính vào `open_reports` của tổ chức; báo cáo hồ sơ không gắn tổ chức. Lọc `target_type` nhận thêm `comment` và `user`.
 - Các loại đối tượng nằm trong ràng buộc có tên `content_reports_target_type_check`; `schema.sql` xóa và tạo lại nó, nên database cũ cũng nhận loại mới.
 
@@ -197,4 +211,5 @@ Lần bị từ chối quyền (`platform_forbidden`) cũng được ghi, với 
 - `date_range_invalid` (lỗi kiểm tra tham số `created_to`)
 - `user_not_found`, `user_deleted`, `user_already_suspended`, `user_not_suspended`
 - `platform_cannot_suspend_self`, `platform_user_protected`
-- `report_target_not_found`, `report_own_content`, `report_already_open`, `report_not_found`, `report_already_handled`
+- `report_target_not_found`, `report_own_content`, `report_already_open`, `report_not_found`, `report_already_handled`, `report_target_gone`
+- `report_action_invalid` (lỗi kiểm tra trường `action`)

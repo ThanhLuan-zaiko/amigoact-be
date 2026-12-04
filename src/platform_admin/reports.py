@@ -16,7 +16,15 @@ from src.models.auth import User
 from src.models.organizations import Organization
 from src.models.platform import ContentReport
 from src.pagination import count_rows
+from src.platform_admin.access import require_platform_permission
 from src.platform_admin.audit import write_audit
+from src.platform_admin.report_actions import (
+    NONE,
+    apply_action,
+    check_action,
+    required_permission,
+)
+from src.platform_admin.report_notices import tell_reporters
 from src.platform_admin.report_schemas import (
     PlatformReport,
     PlatformReportPage,
@@ -48,6 +56,7 @@ def create_report(
         reason=payload.reason,
         details=payload.details,
         status=OPEN,
+        target_owner_id=target.owner_id,
     )
     db.add(report)
     # Flush before the live signal: emitting runs a query, which would flush
@@ -64,6 +73,25 @@ def create_report(
     return ReportCreated(id=report.id, status=OPEN)
 
 
+def owner_violations(db: Session, owner_ids: set[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Contents of each person the platform found in breach. Every report on one
+    content closes together, so a content counts once however many reports it had."""
+    if not owner_ids:
+        return {}
+    rows = db.execute(
+        select(
+            ContentReport.target_owner_id,
+            func.count(func.distinct(ContentReport.target_id)),
+        )
+        .where(
+            ContentReport.status == "resolved",
+            ContentReport.target_owner_id.in_(owner_ids),
+        )
+        .group_by(ContentReport.target_owner_id)
+    ).all()
+    return {owner: count for owner, count in rows if owner is not None}
+
+
 def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformReport]:
     """Reports with the names of their target, organization, and people."""
     org_ids = {r.org_id for r in rows if r.org_id}
@@ -73,8 +101,10 @@ def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformRep
         for o in db.scalars(select(Organization).where(Organization.id.in_(org_ids)))
     }
     targets = describe_targets(db, rows, orgs)
+    owner_ids = {r.target_owner_id for r in rows if r.target_owner_id}
     user_ids = {r.reporter_id for r in rows if r.reporter_id}
     user_ids |= {r.handled_by for r in rows if r.handled_by}
+    user_ids |= owner_ids
     users = {u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids)))}
     open_counts = dict(
         db.execute(
@@ -86,12 +116,14 @@ def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformRep
             .group_by(ContentReport.target_id)
         ).all()
     )
+    violations = owner_violations(db, owner_ids)
     items = []
     for row in rows:
         org = orgs.get(row.org_id) if row.org_id else None
         target = targets[row.target_id]
         reporter = users.get(row.reporter_id) if row.reporter_id else None
         handler = users.get(row.handled_by) if row.handled_by else None
+        owner = users.get(row.target_owner_id) if row.target_owner_id else None
         items.append(
             PlatformReport(
                 id=row.id,
@@ -112,7 +144,13 @@ def report_items(db: Session, rows: Sequence[ContentReport]) -> list[PlatformRep
                 handled_by_name=handler.full_name if handler else None,
                 handled_at=row.handled_at,
                 resolution_note=row.resolution_note,
+                action=row.action,
                 open_on_target=open_counts.get(row.target_id, 0),
+                target_owner_id=row.target_owner_id,
+                target_owner_name=owner.full_name if owner else None,
+                owner_violations=violations.get(row.target_owner_id, 0)
+                if row.target_owner_id
+                else 0,
             )
         )
     return items
@@ -149,21 +187,15 @@ def list_reports(
     )
 
 
-def decide(
+def _close_reports(
     db: Session,
-    report_id: uuid.UUID,
+    report: ContentReport,
     outcome: str,
     note: str | None,
+    action: str | None,
     actor: User,
-    ip: str | None,
-) -> ReportDecision:
-    """Resolve or dismiss a report, together with every other open report on the
-    same target: they are about the same content and need one decision."""
-    report = db.get(ContentReport, report_id)
-    if report is None:
-        raise api_error(status.HTTP_404_NOT_FOUND, "report_not_found")
-    if report.status != OPEN:
-        raise api_error(status.HTTP_409_CONFLICT, "report_already_handled")
+) -> list[uuid.UUID | None]:
+    """Close every open report on the report's target; returns their reporters."""
     result = db.execute(
         update(ContentReport)
         .where(
@@ -174,11 +206,42 @@ def decide(
         .values(
             status=outcome,
             resolution_note=note,
+            action=action,
             handled_by=actor.id,
             handled_at=datetime.now(UTC),
         )
+        .returning(ContentReport.reporter_id)
     )
-    closed = int(getattr(result, "rowcount", 0) or 0)
+    return list(result.scalars().all())
+
+
+def decide(
+    db: Session,
+    report_id: uuid.UUID,
+    outcome: str,
+    note: str | None,
+    actor: User,
+    ip: str | None,
+    action: str = NONE,
+) -> ReportDecision:
+    """Resolve or dismiss a report, together with every other open report on the
+    same target: they are about the same content and need one decision.
+
+    Resolving may also act on the content (see report_actions). The reports, the
+    action, and the reporters' notifications commit together or not at all.
+    """
+    report = db.get(ContentReport, report_id, with_for_update=True)
+    if report is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "report_not_found")
+    if report.status != OPEN:
+        raise api_error(status.HTTP_409_CONFLICT, "report_already_handled")
+    check_action(action, report.target_type, note)
+    if action != NONE:
+        # A refusal commits its audit row, so check before anything changes.
+        require_platform_permission(db, actor, required_permission(action))
+    taken = None if action == NONE else action
+    reporters = _close_reports(db, report, outcome, note, taken, actor)
+    closed = len(reporters)
     write_audit(
         db,
         actor_id=actor.id,
@@ -192,8 +255,13 @@ def decide(
             "report_reason": report.reason,
             "note": note,
             "closed": closed,
+            "action": taken,
         },
     )
+    notified = tell_reporters(db, report, outcome, reporters)
     platform_changed(db, "report", report.id)
+    after = apply_action(db, report, action, note or "", actor, ip) if taken else None
     db.commit()
-    return ReportDecision(closed=closed)
+    if after is not None:
+        after()
+    return ReportDecision(closed=closed, action=taken, notified=notified)
